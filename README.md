@@ -153,8 +153,6 @@ called **Homebrew Channel**. You set this up once; after that, installing and up
    each new version to update.
 </details>
 
-> **⚠️ Not an LG TV? Some webOS TVs from other brands don't allow it.** Some TVs from other brands that use webOS can open the Developer Mode app but don't allow installing apps with it. First try: turn the TV fully off at the wall for a minute, check that the Developer Mode app shows time left in "Remain Session", and keep the computer and TV on the same network (no VPN). If it still can't connect, use an Android TV / Google TV / Fire TV device with the Android version (Downloader app → `mdluex.github.io/mdluex-iptv/apk`, see [Android TV](#androidtv)). Tip: switch on HDMI-CEC (often called SIMPLINK or Anynet+) on the TV and on the device — then the TV's own remote controls Mdluex IPTV, so you only need one remote.
-
 <a id="first-time"></a>
 ## First time: add your subscription
 1. Open **Mdluex IPTV** and choose **Add IPTV playlist**.
