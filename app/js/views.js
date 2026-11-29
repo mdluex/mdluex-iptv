@@ -24,7 +24,7 @@
   }
   // the initials, laid over the gradient
   function placeholder(t) { return h('span', { class: 'ini', text: initials(t), dir: 'auto' }); }
-  function spinner() { return h('div', { class: 'spinner center-spin' }); }
+  function spinner(text) { return loader(text || 'Loading…'); }
   function empty(text) { return h('div', { class: 'empty', text: T(text) }); }
 
   function normMovie(x) { return { id: x.stream_id, name: x.name, icon: x.stream_icon || x.cover, ext: x.container_extension, rating: x.rating, added: Number(x.added || 0), year: x.year || x.releaseDate }; }
@@ -336,6 +336,27 @@
   }
   function rating(r) { r = parseFloat(r); return r ? h('span', { class: 'match', text: '★ ' + r.toFixed(1) }) : null; }
 
+  /* ================= Legal notice (welcome screen, Add playlist, Settings) ================= */
+  var LEGAL_SHORT = 'Mdluex IPTV is only a player. It includes no channels, movies or series, and does not provide hacked, pirated or any illegal content. You are responsible for what you watch and for having the right to it; any misuse is not the responsibility of the app or its author.';
+  var LEGAL_FULL = [
+    'Mdluex IPTV is only a media player. It does not provide, host, sell or include any channels, movies, series, playlists or other content, and it is not connected to any IPTV provider.',
+    'It does not provide hacked, pirated, cracked or otherwise illegal content, and it must not be used to watch such content.',
+    'You alone are responsible for the content you open in the app and for having the right or licence to watch it. Use it only with content and subscriptions you are legally allowed to use.',
+    'The author (Mahmoud Salah / Mdluex Industries) is not responsible for any misuse of Mdluex IPTV or Mdluex IPTV Server.'
+  ];
+  var LEGAL_TINY = 'Mdluex IPTV is only a player with no content of its own. Use it only with content you have the right to watch.';
+  function legalNotice(small) {
+    return h('div', { class: 'legal-note' + (small ? ' small' : ''), dir: 'auto' }, [h('b', { text: '⚠ ' + T('Important') }), ' ' + T(small ? LEGAL_TINY : LEGAL_SHORT)]);
+  }
+  function legalWindow() {
+    App.modal(function (box, m) {
+      box.classList.add('legal-modal');
+      box.appendChild(h('h2', { text: T('Legal notice') }));
+      LEGAL_FULL.forEach(function (t) { box.appendChild(h('p', { text: T(t), dir: 'auto' })); });
+      box.appendChild(h('div', { class: 'btn-row' }, [Focus.make(h('div', { class: 'btn primary', text: T('Close'), 'data-autofocus': '1' }), function () { m.close(); })]));
+    });
+  }
+
   /* ================= Welcome ================= */
   V.welcome = {
     render: function (main) {
@@ -350,6 +371,7 @@
         App.usePlaylist(pl); App.go('home', {}, { reset: true });
       }));
       box.appendChild(r);
+      box.appendChild(legalNotice());
       main.appendChild(box);
     }
   };
@@ -1222,6 +1244,8 @@
      The server answers GET /mdluex.json. The search asks every address of this TV's network (on the usual port
      8080) plus the easy name mdluex-iptv.local; the code is read from the public ntfy.sh relay, where the server
      posts its home-network address under that code. */
+  /* an address on the home network (a PC at home), not an online provider */
+  function isHomeAddress(s) { return /\/\/(localhost|127\.|10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.|[^\/:]+\.local)/i.test(Api.normalizeServer(s || '') ); }
   function probe(base, ms) {
     var ctl = typeof AbortController !== 'undefined' ? new AbortController() : null;
     var t = setTimeout(function () { if (ctl) ctl.abort(); }, ms || 1500);
@@ -1311,8 +1335,23 @@
         outer.appendChild(h('div', { class: 'pl-cols' }, [box, qrSide]));
       } else outer.style.width = '1100px';
       box.appendChild(h('h2', { text: T(existing ? 'Edit playlist' : 'Add IPTV playlist') }));
-      box.appendChild(h('p', { text: T('Enter the Xtream login your IPTV provider gave you. Press OK on a box to type.') }));
-      var fields = {};
+      /* two kinds of server, kept apart: an online IPTV provider, or a Mdluex IPTV Server at home (found by itself) */
+      var mode = isHomeAddress(pl.server) ? 'home' : 'cloud';
+      var modeBar = h('div', { class: 'seasons pl-mode', 'data-zone': 'plmode' });
+      var intro = h('p');
+      box.appendChild(modeBar); box.appendChild(intro);
+      var fields = {}, findBtn = null;
+      function setMode(m2) {
+        mode = m2;
+        Array.prototype.forEach.call(modeBar.children, function (c) { c.classList.toggle('active', c.dataset.mode === mode); });
+        intro.textContent = T(mode === 'home' ? 'Your own Mdluex IPTV Server on this network: press Find my server, then type one of its accounts.' : 'Enter the Xtream login your IPTV provider gave you. Press OK on a box to type.');
+        if (findBtn) findBtn.style.display = mode === 'home' ? '' : 'none';
+        if (fields.server) fields.server.placeholder = mode === 'home' ? 'http://192.168.1.20:8080' : 'http://example.com:8080';
+        note.textContent = ''; note.className = 'note';
+      }
+      [['cloud', 'IPTV provider'], ['home', 'My home server']].forEach(function (x) {
+        modeBar.appendChild(Focus.make(h('div', { class: 'season-tab', text: T(x[1]), data: { mode: x[0] } }), function () { setMode(x[0]); }));
+      });
       [['name', 'Name (anything you like)', 'My IPTV'], ['server', 'Server address', 'http://example.com:8080'], ['username', 'Username', ''], ['password', 'Password', '']].forEach(function (f) {
         var inp = h('input', { class: 'input', type: f[0] === 'password' ? 'password' : 'text', placeholder: f[2], value: pl[f[0]] || '' });
         Focus.make(inp);
@@ -1328,7 +1367,7 @@
           box.appendChild(h('div', { class: 'field' }, [h('label', { text: T(f[1]) }), h('div', { class: 'pw-row' }, [inp, eye])]));
         } else if (f[0] === 'server') {
           // a Mdluex IPTV Server at home can be found instead of typed
-          var find = h('div', { class: 'btn small pw-toggle', text: T('Find my server') });
+          var find = findBtn = h('div', { class: 'btn small pw-toggle', text: T('Find my server') });
           Focus.make(find, function () { findServer(function (url) { inp.value = url; Focus.set(fields.username); }); });
           box.appendChild(h('div', { class: 'field' }, [h('label', { text: T(f[1]) }), h('div', { class: 'pw-row' }, [inp, find])]));
         } else box.appendChild(h('div', { class: 'field' }, [h('label', { text: T(f[1]) }), inp]));
@@ -1336,6 +1375,7 @@
       fields.name.setAttribute('data-autofocus', '1');
       var note = h('div', { class: 'note' });
       box.appendChild(note);
+      setMode(mode);
       function read() {
         return { id: pl.id, name: fields.name.value.trim() || 'My IPTV', server: Api.normalizeServer(fields.server.value), username: fields.username.value.trim(), password: fields.password.value };
       }
@@ -1350,11 +1390,11 @@
           return true;
         }).catch(function (e) {
           note.style.color = ''; note.className = 'note bad'; note.textContent = '✗ ' + e.message;
-          // can't reach it at all: the usual reasons, especially for a server on a PC at home
+          // can't reach it at all: the usual reasons — different for a server at home and for an online provider
           if (e.kind === 'network' || e.kind === 'timeout') {
-            note.textContent += '  ' + (/\/\/(localhost|127\.)/i.test(d.server)
-              ? T('"localhost" means this TV itself: type the address of the PC running the server, like http://192.168.1.20:8080.')
-              : T('Check the address and port, that the server is running, and that Windows Firewall on that PC allows it (Private and Public networks).'));
+            if (/\/\/(localhost|127\.)/i.test(d.server)) note.textContent += '  ' + T('"localhost" means this TV itself: type the address of the PC running the server, like http://192.168.1.20:8080.');
+            else if (mode === 'home' || isHomeAddress(d.server)) note.textContent += '  ' + T('Check the address and port, that the server is running, and that Windows Firewall on that PC allows it (Private and Public networks).');
+            else note.textContent += '  ' + T('Check the server address and your internet connection. If it still fails, the provider’s server may be down — try again later or ask your provider.');
           }
           return false;
         });
@@ -1374,6 +1414,7 @@
       rowEl.appendChild(Focus.make(h('div', { class: 'btn', text: T('Test connection') }), function () { var d = read(); if (d.server) test(d); }));
       rowEl.appendChild(Focus.make(h('div', { class: 'btn', text: T('Cancel') }), function () { m.close(); }));
       box.appendChild(rowEl);
+      box.appendChild(legalNotice(true));
       if (qrSide) {
         var qrStatus = h('div', { class: 'qr-status', text: T('Waiting for your phone…') });
         var link = PhoneLink.start(function (d) {
@@ -1503,6 +1544,7 @@
       s.appendChild(setRow('About', T('Mdluex IPTV {0} · by Mdluex Industries', Platform.version), function () {}));
       s.appendChild(setRow('Website', 'www.mdluex.com', function () {}));
       s.appendChild(setRow('Support & commercial use', 'hello@mdluex.com', function () {}));
+      s.appendChild(setRow('Legal notice', T('Only a player – no content included'), legalWindow));
       App.setHints([{ key: 'OK', label: 'Change' }]);
     }
   };

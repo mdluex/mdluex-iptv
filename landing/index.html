@@ -98,6 +98,19 @@
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="9.5"/><path d="M12 8v5M12 16.5v.5"/></svg>
         <p data-t="note.player">Mdluex IPTV is only a player. It doesn't come with channels, movies or series — you sign in with the IPTV subscription you already have. The Quran and YouTube channels work without one.</p>
       </div>
+      <!-- legal disclaimer: big and highlighted on purpose -->
+      <section class="disclaimer" id="disclaimer" aria-labelledby="disclaimerTitle">
+        <div class="disclaimer-head">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M10.3 3.9 1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0z"/><path d="M12 9v4M12 17h.01"/></svg>
+          <h2 id="disclaimerTitle" data-t="disc.title">Important: Mdluex IPTV is only a media player</h2>
+        </div>
+        <ul>
+          <li data-t="disc.1">It does not provide, host, sell or include any channels, movies, series, playlists or other content, and it is not affiliated with any IPTV provider.</li>
+          <li data-t="disc.2">It does not provide hacked, pirated, cracked or otherwise illegal content, and it must not be used to access such content.</li>
+          <li data-t="disc.3">Use it only with content and subscriptions you have the legal right to use.</li>
+          <li data-t="disc.4">You alone are responsible for the content you access with it and for having the rights or licences to it. The author (Mahmoud Salah / Mdluex Industries) is not responsible for any misuse of the app or of Mdluex IPTV Server.</li>
+        </ul>
+      </section>
     </div>
 
     <!-- ===================== pick your TV ===================== -->
@@ -254,34 +267,60 @@
         <!-- LG -->
         <article class="guide" id="guide-lg">
           <h2><span data-t="g.title">Install on</span> LG</h2>
-          <p class="guide-intro" data-t="lg.intro">LG allows apps from outside its store through its Developer Mode app and the free Homebrew Channel. You set this up once.</p>
+          <p class="guide-intro" data-t="lg.intro">LG lets you add apps from outside its store with LG's own Developer Mode app and the free Homebrew Channel. You set this up once, and you need a computer (Windows, Mac or Linux) on the same Wi-Fi as the TV for about 10 minutes.</p>
+          <p class="guide-intro" data-t="lg.tested">Mdluex IPTV is tested and working on LG webOS TVs.</p>
           <ol class="steps">
             <li class="step">
               <div class="step-art"><img src="img/step-lg-devmode.svg" alt=""></div>
               <div class="step-text">
-                <h3 data-t="lg.1.t">Turn on Developer Mode</h3>
-                <p data-t="lg.1.p">Create a free account at webostv.developer.lge.com. On the TV install “Developer Mode” from the LG Content Store, sign in and switch Dev Mode Status on.</p>
+                <h3 data-t="lg.1.t">On the TV: turn on Developer Mode</h3>
+                <ol class="mini">
+                  <li data-t="lg.1.a">On a phone or computer, create a free LG Developer account at webostv.developer.lge.com (Sign in → create account).</li>
+                  <li data-t="lg.1.b">On the TV, open the LG Content Store, search for “Developer Mode” and install it.</li>
+                  <li data-t="lg.1.c">Open Developer Mode, sign in with that account and turn Dev Mode Status on. The TV restarts.</li>
+                  <li data-t="lg.1.d">Open Developer Mode again and turn Key Server on. Write down the TV's IP address and the 6-character passphrase shown in the app (capital letters matter).</li>
+                </ol>
+                <p class="tip" data-t="lg.1.tip">Key Server only has to be on while you add the TV in the next step. It's normal that it's off again after the TV restarts.</p>
               </div>
             </li>
             <li class="step">
               <div class="step-art"><img src="img/step-lg-homebrew.svg" alt=""></div>
               <div class="step-text">
-                <h3 data-t="lg.2.t">Install Homebrew Channel</h3>
-                <p data-t="lg.2.p">Follow the Homebrew Channel guide (it uses the free webOS Dev Manager on a computer).</p>
-                <p><a class="link" href="https://www.webosbrew.org/devmode/" target="_blank" rel="noopener" data-t="lg.2.link">Homebrew Channel guide →</a></p>
+                <h3 data-t="lg.2.t">On a computer: install Homebrew Channel</h3>
+                <ol class="mini">
+                  <li data-t="lg.2.a">Download webOS Dev Manager (free, for Windows, Mac and Linux) and install it.</li>
+                  <li data-t="lg.2.b">Choose Add device and type the TV's IP address and the passphrase. Leave the other settings as they are.</li>
+                  <li data-t="lg.2.c">Open Apps, find Homebrew Channel in the list and choose Install. It appears on the TV.</li>
+                </ol>
+                <p><a class="link" href="https://github.com/webosbrew/dev-manager-desktop/releases/latest" target="_blank" rel="noopener" data-t="lg.2.link">Get webOS Dev Manager →</a></p>
               </div>
             </li>
             <li class="step">
               <div class="step-art"><img src="img/step-lg-repo.svg" alt=""></div>
               <div class="step-text">
-                <h3 data-t="lg.3.t">Add our list and install</h3>
-                <p data-t="lg.3.p">In Homebrew Channel open Settings → Add repository and enter:</p>
+                <h3 data-t="lg.3.t">On the TV: add our list and install</h3>
+                <p data-t="lg.3.p">Open Homebrew Channel → Settings → Add repository and enter:</p>
                 <p class="code" dir="ltr"><code>https://mdluex.github.io/mdluex-iptv/lg/apps.json</code><button class="copy" type="button" data-copy="https://mdluex.github.io/mdluex-iptv/lg/apps.json" data-t="copy">Copy</button></p>
-                <p data-t="lg.3.p2">Then find Mdluex IPTV in the list and install it.</p>
+                <p data-t="lg.3.p2">Go back to the app list, find Mdluex IPTV and choose Install. New versions show up there by themselves.</p>
               </div>
             </li>
           </ol>
-          <p class="small-print" data-t="lg.extend">LG's Developer Mode turns itself off after about 6 weeks: open the Developer Mode app now and then and press Extend.</p>
+          <p class="small-print" data-t="lg.extend">Developer Mode only lasts for a limited time: the app shows what's left as “Remain Session” (on current TVs up to 1000 hours, about 6 weeks; older TVs had less). Before it runs out, open Developer Mode and press Extend — the TV must be online. If it runs out, the TV removes the apps installed this way: turn Dev Mode Status on again and reinstall. Only rooted TVs (an advanced step not covered here) keep Homebrew Channel apps without this timer.</p>
+          <details class="alt">
+            <summary data-t="lg.alt.t">Rather install the file directly? Use webOS Dev Manager</summary>
+            <ol class="mini">
+              <li data-t="lg.alt.1">Do step 1, then add the TV in webOS Dev Manager as in step 2.</li>
+              <li data-t="lg.alt.2">Download the LG file (it ends in -lg-webos.ipk, for example MdluexIPTV-vX.Y.Z-lg-webos.ipk) from the Download section below or the latest release on GitHub.</li>
+              <li data-t="lg.alt.3">In webOS Dev Manager open Apps, choose to install a package file (.ipk) and pick that file. Do the same with each new version to update.</li>
+            </ol>
+          </details>
+          <div class="note warn">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M10.3 3.9 1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0z"/><path d="M12 9v4M12 17h.01"/></svg>
+            <div>
+              <p><strong data-t="lg.hub.t">Not an LG TV? Some webOS TVs from other brands don't allow it</strong></p>
+              <p data-t="lg.hub.p">Some TVs from other brands that use webOS can open the Developer Mode app but don't allow installing apps with it. First try: turn the TV fully off at the wall for a minute, check that the Developer Mode app shows time left in “Remain Session”, and keep the computer and TV on the same network (no VPN). If it still can't connect, use an Android TV / Google TV / Fire TV device with the Android version (Downloader app → mdluex.github.io/mdluex-iptv/apk). Tip: switch on HDMI-CEC (often called SIMPLINK or Anynet+) on the TV and on the device — then the TV's own remote controls Mdluex IPTV, so you only need one remote.</p>
+            </div>
+          </div>
         </article>
       </div>
     </section>
@@ -400,6 +439,8 @@
         <details class="faq"><summary data-t="q.freeze.t">A live channel freezes or won't play.</summary><p data-t="q.freeze.p">Open Settings → Live TV stream type and switch between MPEG-TS and HLS. One usually works better with your provider.</p></details>
         <details class="faq"><summary data-t="q.login.t">It says my login is wrong or expired.</summary><p data-t="q.login.p">Check the server address, username and password with your IPTV provider — only they can fix a subscription problem.</p></details>
         <details class="faq"><summary data-t="q.samsung.t">Samsung: Apps2Samsung can't find my TV.</summary><p data-t="q.samsung.p">Make sure the TV and your phone or PC are on the same Wi-Fi, and that “Host PC IP” in Developer Mode is that device's current address. Then restart the TV.</p></details>
+        <details class="faq"><summary data-t="q.lgconn.t">LG: webOS Dev Manager can't connect to my TV (“timeout”).</summary><p data-t="q.lgconn.p">Check that the computer and TV are on the same Wi-Fi, that Dev Mode Status and Key Server are on, and that you typed the TV's current IP address and passphrase. Routers can change the TV's address, so give the TV a fixed address in your router if it keeps changing. Some webOS TVs from other brands don't allow developer installs at all — then use an Android TV / Google TV / Fire TV device (with HDMI-CEC on, the TV's remote controls it).</p></details>
+        <details class="faq"><summary data-t="q.lgexp.t">LG: the app disappeared after a few weeks.</summary><p data-t="q.lgexp.p">The Developer Mode time ran out and the TV removed the apps. Open Developer Mode, sign in, turn Dev Mode Status on again, then reinstall Homebrew Channel and Mdluex IPTV. Next time press Extend in Developer Mode before the time runs out.</p></details>
         <details class="faq"><summary data-t="q.update.t">How do I update?</summary><p data-t="q.update.p">Fire TV / Android TV: repeat the Downloader steps. Samsung: Apps2Samsung shows the update. LG: Homebrew Channel shows the update. Your settings are kept.</p></details>
         <details class="faq"><summary data-t="q.pin.t">What's the parental PIN?</summary><p data-t="q.pin.p">It starts as 0000. Change it in Settings → Change PIN.</p></details>
         <div class="contact">
@@ -419,6 +460,7 @@
         <span>Mdluex IPTV</span>
       </div>
       <p data-t="foot.license">Free for personal use. Not for sale or paid IPTV services.</p>
+      <p class="foot-disc" data-t="foot.disclaimer">Disclaimer: Mdluex IPTV is only a media player. It includes no channels or other content, provides no pirated content and is not affiliated with any IPTV provider. Use it only with content you have the legal right to watch; you are responsible for how you use it.</p>
       <p><span data-t="foot.donate">Support the app:</span> <a class="link" href="https://patreon.com/mdluex" target="_blank" rel="noopener">Patreon</a> · <a class="link" href="https://buymeacoffee.com/mdluex" target="_blank" rel="noopener">Buy Me a Coffee</a></p>
       <p><span data-t="foot.business">Support &amp; commercial use:</span> <a class="link" href="mailto:hello@mdluex.com" dir="ltr">hello@mdluex.com</a> · <a class="link" href="https://www.mdluex.com" target="_blank" rel="noopener" dir="ltr">www.mdluex.com</a></p>
       <p><span data-t="foot.by">Made by</span> Mahmoud Salah · <a class="link" href="https://www.youtube.com/@Mdlu3x" target="_blank" rel="noopener">Mdluex Industries</a> · <a class="link" href="https://github.com/mdluex/mdluex-iptv" target="_blank" rel="noopener">GitHub</a></p>

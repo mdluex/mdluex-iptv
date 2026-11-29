@@ -86,6 +86,20 @@ html[lang="ar"] h1 { line-height: 1.35; letter-spacing: 0; }
 .note { display: flex; gap: 14px; align-items: flex-start; background: var(--panel); border: 1px solid var(--line); border-inline-start: 4px solid var(--accent); border-radius: var(--radius); padding: 16px 20px; margin: 10px 0 0; box-shadow: var(--shadow); }
 .note svg { width: 24px; height: 24px; flex: none; color: var(--accent); margin-top: 2px; }
 .note p { color: var(--muted); }
+.note p + p { margin-top: 6px; }
+.note strong { color: var(--text); }
+.guide .note.warn { margin-top: 18px; background: var(--soft); box-shadow: none; }
+
+/* legal disclaimer: a big bordered notice in the brand red */
+.disclaimer { margin: 18px 0 0; background: var(--soft); border: 2px solid var(--accent); border-radius: var(--radius); padding: 22px 26px; box-shadow: var(--shadow); }
+.disclaimer-head { display: flex; align-items: center; gap: 12px; margin-bottom: 12px; }
+.disclaimer-head svg { width: 32px; height: 32px; flex: none; color: var(--accent); }
+.disclaimer h2 { font-size: clamp(20px, 2.4vw, 26px); margin: 0; color: var(--text); }
+.disclaimer ul { display: grid; gap: 8px; padding-inline-start: 22px; }
+.disclaimer li { color: var(--text); font-weight: 600; }
+.disclaimer li::marker { color: var(--accent); }
+@media (max-width: 680px) { .disclaimer { padding: 18px 16px; } }
+.footer .foot-disc { flex-basis: 100%; color: var(--text); font-weight: 700; border-inline-start: 3px solid var(--accent); padding-inline-start: 10px; }
 
 /* ---------- sections ---------- */
 .section { padding: 72px 0; }

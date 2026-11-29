@@ -15,6 +15,7 @@ var PlayerUI = (function () {
     layer = $('player-layer'); osd = $('osd');
     layer.classList.remove('hidden');
     $('subtitle-box').textContent = '';
+    applySubStyle();
     if (!Focus.hasLayer() || Focus.root() !== layer) Focus.pushLayer(layer);
     App.addKeyHandler(onKey);
     App.onHide = function () { save(true); if (S && S.kind !== 'yt') Player.pause(); };
@@ -64,6 +65,19 @@ var PlayerUI = (function () {
       box.appendChild(b);
     });
     return box;
+  }
+  // a pointer moving over the video shows the controls; a click on the timeline jumps there
+  if (!Platform.touch) {
+    document.addEventListener('mousemove', function (e) {
+      if (S && layer && !layer.classList.contains('hidden') && layer.contains(e.target) && !S.epPanel) showOsd();
+    }, { passive: true });
+    document.addEventListener('click', function (e) {
+      var bar = e.target.closest && e.target.closest('.osd-bar');
+      if (!S || !bar || S.kind === 'live') return;
+      var r = bar.getBoundingClientRect(), f = (e.clientX - r.left) / (r.width || 1);
+      if (I18N.rtl && getComputedStyle(bar).direction === 'rtl') f = 1 - f;
+      var d = curDur(); if (d > 0) { seekTo(Math.max(0, Math.min(1, f)) * d); showOsd(); }
+    });
   }
   // a tap on the video (not on a button) shows or hides the controls
   if (Platform.touch) document.addEventListener('click', function (e) {
@@ -203,24 +217,41 @@ var PlayerUI = (function () {
   function wire() {
     Player.on({
       buffering: function (on) { $('player-spinner').classList.toggle('hidden', !on); },
-      ready: function () { $('player-spinner').classList.add('hidden'); if (S) { S.retried = false; applyPrefs(); } },
-      time: function () { if (!S) return; updateBar(); save(false); maybeShowNextUp(); },
+      ready: function () {
+        $('player-spinner').classList.add('hidden');
+        if (!S) return;
+        S.retried = false; applyPrefs();
+        // playing again (also after an error): the timeline hides by itself as usual
+        if (!S.blocking) showOsd();
+        // a stream that plays well for half a minute starts with a fresh set of automatic retries
+        clearTimeout(S.okTimer); S.okTimer = setTimeout(function () { if (S) S.errTries = 0; }, 30000);
+      },
+      time: function (t) { if (!S) return; if (t > 0) S.lastPos = t; updateBar(); save(false); maybeShowNextUp(); },
       end: function () { onEnded(); },
       error: function (msg) { onError(msg); },
-      subtitle: function (t) { $('subtitle-box').textContent = t || ''; },
+      subtitle: function (t) { var b = $('subtitle-box'); b.innerHTML = ''; if (t) b.appendChild(h('span', { text: t, dir: 'auto' })); },
       toast: App.toast
     });
   }
   function onError(msg) {
     if (!S) return;
     $('player-spinner').classList.add('hidden');
-    if (S.kind === 'live' && !S.retried) { S.retried = true; App.toast('Reconnecting…'); setTimeout(function () { if (S) startStream(); }, 1500); return; }
+    /* A stream that breaks (dropped connection, a damaged piece of the file, the provider restarting) is reopened by
+       itself, up to 3 times with growing waits, and continues from the same moment; only then the error shows. */
+    var n = S.errTries = (S.errTries || 0) + 1;
+    if (S.kind !== 'yt' && n <= 3) {
+      clearTimeout(S.okTimer);
+      var at = S.kind === 'live' ? 0 : (S.lastPos || curTime() || 0);
+      App.toast(n === 1 ? 'Reconnecting…' : T('Reconnecting… ({0} of 3)', n));
+      setTimeout(function () { if (S && !S.blocking) startStream(at); }, 1200 * n);
+      return;
+    }
     S.blocking = true;
     var box = h('div', { class: 'err-box' }, [h('h2', { text: T('Playback problem') }), h('p', { text: msg })]);
     var row = h('div', { class: 'btn-row', style: { justifyContent: 'center' } });
-    row.appendChild(Focus.make(h('div', { class: 'btn primary', text: T('Try again'), 'data-autofocus': '1' }), function () { box.remove(); S.blocking = false; S.retried = false; startStream(curTime()); }));
+    row.appendChild(Focus.make(h('div', { class: 'btn primary', text: T('Try again'), 'data-autofocus': '1' }), function () { box.remove(); S.blocking = false; S.retried = false; S.errTries = 0; startStream(S.kind === 'live' ? 0 : (S.lastPos || curTime())); }));
     if (S.kind === 'live') row.appendChild(Focus.make(h('div', { class: 'btn', text: T('Switch to {0}', Store.settings().liveFormat === 'ts' ? 'HLS' : 'TS') }), function () {
-      Store.setSetting('liveFormat', Store.settings().liveFormat === 'ts' ? 'm3u8' : 'ts'); box.remove(); S.blocking = false; startStream();
+      Store.setSetting('liveFormat', Store.settings().liveFormat === 'ts' ? 'm3u8' : 'ts'); box.remove(); S.blocking = false; S.errTries = 0; startStream();
     }));
     if (S.kind === 'yt') row.appendChild(Focus.make(h('div', { class: 'btn', text: T('Open in YouTube app') }), function () { var id = S.video.id; exit(); Channel.openInYouTubeApp(id); }));
     row.appendChild(Focus.make(h('div', { class: 'btn', text: T('Exit') }), exit));
@@ -432,6 +463,28 @@ var PlayerUI = (function () {
   function jump(ms) { seekTo(Math.max(0, curTime() + ms)); flashCenter(ms > 0 ? 'play' : 'restart'); showOsd(); }
   function seekTo(ms) { if (S.kind === 'yt') ytSeek(ms); else Player.seek(ms); updateBar(); }
 
+  /* subtitle look: 3 fonts x 3 sizes, for every video (Settings-wide); works for the app's own subtitle line
+     (Samsung, Android) and for subtitles the TV draws itself (LG, browsers) */
+  var SUB_FONTS = [['standard', 'Standard'], ['bold', 'Tajawal (bold, outlined)'], ['classic', 'Naskh (classic, boxed)']];
+  var SUB_SIZES = [['s', 'Small'], ['m', 'Medium'], ['l', 'Large']];
+  function applySubStyle() {
+    var st = Store.settings(), l = $('player-layer');
+    SUB_FONTS.forEach(function (f) { l.classList.toggle('sub-font-' + f[0], (st.subFont || 'standard') === f[0]); });
+    SUB_SIZES.forEach(function (z) { l.classList.toggle('sub-size-' + z[0], (st.subSize || 'm') === z[0]); });
+  }
+  function subStyleMenu() {
+    var st = Store.settings(), items = [{ head: 'Font' }];
+    SUB_FONTS.forEach(function (f) { items.push({ label: f[1], k: 'subFont', v: f[0], checked: (st.subFont || 'standard') === f[0] }); });
+    items.push({ head: 'Size' });
+    SUB_SIZES.forEach(function (z) { items.push({ label: z[1], k: 'subSize', v: z[0], checked: (st.subSize || 'm') === z[0] }); });
+    App.menu('Subtitle style', items).then(function (it) {
+      if (S) showOsd();
+      if (!it) return;
+      Store.setSetting(it.k, it.v); applySubStyle();
+      if (S) subStyleMenu();   // stay in the menu so font and size can both be set
+    });
+  }
+
   /* audio / subtitle / picture choices, remembered per movie and per series (all its episodes) */
   function prefKey() { return !S ? null : S.meta && S.meta.seriesId ? 'series:' + S.meta.seriesId : S.key; }
   function loadPrefs() { var k = prefKey(); S.pref = (k && Store.trackPref(k)) || {}; if (S.pref.aspect) S.aspect = S.pref.aspect; }
@@ -478,6 +531,7 @@ var PlayerUI = (function () {
       [['fit', 'Fit to screen'], ['fill', 'Stretch'], ['auto', 'Original aspect']].forEach(function (x) { items.push({ label: x[1], a: 'aspect', mode: x[0], checked: S.aspect === x[0] }); });
     }
     items.push({ head: 'More' });
+    if (S.kind !== 'yt') items.push({ label: 'Subtitle style', value: T((SUB_FONTS.filter(function (f) { return f[0] === (Store.settings().subFont || 'standard'); })[0] || SUB_FONTS[0])[1]) + ' · ' + T((SUB_SIZES.filter(function (z) { return z[0] === (Store.settings().subSize || 'm'); })[0] || SUB_SIZES[1])[1]), a: 'substyle' });
     items.push({ label: 'Sleep timer', value: sleepTimer ? 'On' : 'Off', a: 'sleep' });
     items.push({ label: 'Restart from beginning', a: 'restart' });
     if (S.kind === 'episode') items.push({ label: 'All episodes', a: 'eplist' });
@@ -490,6 +544,7 @@ var PlayerUI = (function () {
       if (it.a === 'text') { Player.selectTrack('TEXT', it.index); savePref('text', it.index < 0 ? { off: true } : { index: it.index, label: it.label }); App.toast(T('Subtitles: {0}', T(it.label))); }
       if (it.a === 'aspect') { S.aspect = it.mode; Player.setAspect(it.mode); savePref('aspect', it.mode); }
       if (it.a === 'sleep') sleepMenu();
+      if (it.a === 'substyle') { subStyleMenu(); return; }
       if (it.a === 'restart') seekTo(0);
       if (it.a === 'next') playNext();
       if (it.a === 'prev') playPrev();

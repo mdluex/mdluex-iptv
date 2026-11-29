@@ -22,6 +22,10 @@ function h(tag, attrs, kids) {
   (kids || []).forEach(function (c) { if (c != null) el.appendChild(typeof c === 'string' ? document.createTextNode(c) : c); });
   return el;
 }
+/* the loading animation: a spinning ring in the brand red, with an optional line of text */
+function loader(text) {
+  return h('div', { class: 'loader' }, [h('div', { class: 'ring' }), text ? h('div', { class: 'lbl', text: T(text) }) : null]);
+}
 function fmtTime(ms) {
   ms = Math.max(0, Math.floor((ms || 0) / 1000));
   var hh = Math.floor(ms / 3600), mm = Math.floor(ms % 3600 / 60), ss = ms % 60;
@@ -80,9 +84,11 @@ var App = (function () {
       var pw = window.innerWidth, ph = window.innerHeight;
       if (phoneFit && phoneFit.w === pw && ph < phoneFit.h) ph = phoneFit.h;
       phoneFit = { w: pw, h: ph };
-      var H = 720, W = Math.max(1100, Math.round(H * pw / ph)), ps = ph / H;
+      // a notch or camera hole: lay the app out in the part of the screen beside it (0 on phones without one)
+      var cut = Platform.cutout(), ox = pw * cut.l, oy = ph * cut.t, uw = pw * (1 - cut.l - cut.r), uh = ph * (1 - cut.t - cut.b);
+      var H = 720, W = Math.max(1100, Math.round(H * uw / uh)), ps = uh / H;
       st.style.width = W + 'px'; st.style.height = H + 'px';
-      st.style.transform = 'scale(' + ps + ')'; st.style.left = ((pw - W * ps) / 2) + 'px'; st.style.top = '0px';
+      st.style.transform = 'scale(' + ps + ')'; st.style.left = (ox + (uw - W * ps) / 2) + 'px'; st.style.top = oy + 'px';
       return;
     }
     // On the TV the screen is always 1920x1080; the on-screen keyboard shrinks the window height,
@@ -407,7 +413,14 @@ var App = (function () {
       var f = main.querySelector('.focusable[data-autofocus]') || main.querySelector('.focusable');
       if (f) Focus.set(f); else openSidebar();
     };
-    if (p && p.then) p.then(focusIt, function (e) { showError(main, e); openSidebar(); }); else focusIt();
+    if (p && p.then) {
+      // a screen still waiting for its data after a moment shows the loading animation (unless it shows its own)
+      var ld = null, lt = setTimeout(function () {
+        if (currentView.params === entry.params && !main.querySelector('.loader')) { ld = loader('Loading…'); ld.classList.add('view-loader'); main.appendChild(ld); }
+      }, 350);
+      var unload = function () { clearTimeout(lt); if (ld && ld.parentNode) ld.parentNode.removeChild(ld); };
+      p.then(function () { unload(); focusIt(); }, function (e) { unload(); showError(main, e); openSidebar(); });
+    } else focusIt();
   }
   function back() {
     if (stack.length > 1) {
@@ -434,7 +447,7 @@ var App = (function () {
 
   function showError(main, e) {
     main.innerHTML = '';
-    var box = h('div', { class: 'welcome' }, [
+    var box = h('div', { class: 'welcome err-state' }, [
       h('h1', { text: T('Something went wrong'), style: { fontSize: '52px' } }),
       h('p', { text: (e && e.message) || String(e) })
     ]);
@@ -557,6 +570,28 @@ var App = (function () {
     document.addEventListener('touchcancel', function () { clearTimeout(timer); }, { passive: true });
   }
 
+  /* Pointers (LG Magic Remote, air mice, a mouse on Android or a PC): pointing at an item focuses it, the wheel scrolls
+     rows and lists (they don't scroll by themselves, the remote moves them). Only real pointer movement counts, so a
+     list scrolling under a resting pointer doesn't steal the focus. */
+  function pointerExtras() {
+    var moved = 0;
+    document.addEventListener('mousemove', function () { moved = Date.now(); }, { passive: true });
+    document.addEventListener('mouseover', function (e) {
+      if (Date.now() - moved > 200) return;
+      var el = e.target.closest && e.target.closest('.focusable');
+      if (!el || el === Focus.current || el.tagName === 'INPUT' || !Focus.root().contains(el)) return;
+      Focus.set(el, { noScroll: true });
+    });
+    document.addEventListener('wheel', function (e) {
+      var dy = e.deltaY || 0, dx = e.deltaX || (e.shiftKey ? dy : 0);
+      if (e.deltaMode === 1) { dy *= 40; dx *= 40; }   // lines -> pixels
+      if (e.shiftKey) dy = 0;
+      for (var el = e.target; el && el !== document.body; el = el.parentElement) {
+        if (dx && el.scrollWidth > el.clientWidth + 2) { el.scrollLeft += dx; e.preventDefault(); return; }
+        if (dy && el.scrollHeight > el.clientHeight + 2 && getComputedStyle(el).overflowY !== 'visible') { el.scrollTop += dy; e.preventDefault(); return; }
+      }
+    }, { passive: false });
+  }
   function start() {
     detectFlexGap();
     fit();
@@ -575,8 +610,15 @@ var App = (function () {
       if (Platform.touch && el.hasAttribute('data-tap2') && !wasCurrent) return;
       Focus.select();
     });
-    if (Platform.touch) touchExtras();
+    if (Platform.touch) touchExtras(); else pointerExtras();
     document.addEventListener('visibilitychange', function () { if (document.hidden && App.onHide) App.onHide(); });
+    // the internet drops and comes back: say so, and reload a screen that failed meanwhile
+    window.addEventListener('offline', function () { toast(T('No internet connection – waiting for it to come back…')); });
+    window.addEventListener('online', function () {
+      toast(T('Back online'));
+      if (document.querySelector('#view .error-box, #view .err-state')) refresh();
+      if (api && account && account.error) refreshAccount();
+    });
     function tick() { document.getElementById('clock').textContent = fmtClock(); var oc = document.querySelector('.osd-top .clock'); if (oc) oc.textContent = fmtClock(); }
     tick(); setInterval(tick, 10000);
     setInterval(function () { if (api && !document.hidden) refreshAccount(); }, 30 * 60 * 1000);

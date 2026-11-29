@@ -324,6 +324,14 @@ body { font-family: "SamsungOne", "Cairo", "SamsungOneArabic", "Segoe UI", Tahom
 .welcome .mark { width: 160px; height: 241px; background: url(../images/logo-light.svg) center/contain no-repeat; margin-bottom: 40px; }
 .welcome h1 { font-size: 70px; font-weight: 900; margin-bottom: 18px; }
 .welcome p { font-size: 28px; color: var(--muted); margin-bottom: 50px; }
+/* legal notice: highlighted, on the welcome screen, in Add playlist and in Settings */
+.legal-note { max-width: 1200px; margin: 46px auto 0; padding: 20px 28px; border-radius: 14px; border: 2px solid var(--accent);
+  background: rgba(209,21,21,.12); color: var(--text); font-size: 22px; line-height: 1.5; text-align: start; }
+.legal-note b { color: var(--accent2); }
+.legal-note.small { margin: 16px 0 0; padding: 8px 14px; font-size: 17px; border-width: 1px; }
+.legal-modal { max-width: 1100px; }
+.legal-modal p { font-size: 24px; line-height: 1.55; margin-bottom: 16px; color: var(--text); }
+html.phone .legal-note { margin-top: 24px; font-size: 18px; padding: 14px 18px; }
 
 /* ---------- Modals ---------- */
 #modal-layer { position: absolute; top: 0; right: 0; bottom: 0; left: 0; z-index: 100; pointer-events: none; }
@@ -358,6 +366,16 @@ body { font-family: "SamsungOne", "Cairo", "SamsungOneArabic", "Segoe UI", Tahom
 #toast.show { opacity: 1; transform: translateX(-50%) translateY(0); }
 .spinner { width: 80px; height: 80px; border-radius: 50%; border: 7px solid rgba(255,255,255,.15); border-top-color: var(--accent); animation: spin .8s linear infinite; }
 .center-spin { position: absolute; left: 50%; top: 50%; margin: -40px 0 0 -40px; }
+/* loading animation: ring + label, centred in its screen */
+.loader { position: absolute; top: 0; right: 0; bottom: 0; left: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; pointer-events: none; z-index: 4; }
+.loader .ring { width: 84px; height: 84px; border-radius: 50%; border: 7px solid rgba(255,255,255,.12); border-top-color: var(--accent); border-right-color: var(--accent2); animation: spin .8s linear infinite; }
+.loader .lbl { margin-top: 22px; font-size: 24px; color: var(--muted); letter-spacing: .02em; animation: ldpulse 1.6s ease-in-out infinite; }
+@keyframes ldpulse { 50% { opacity: .45; } }
+.view-loader { background: transparent; }
+/* Quran reader: the loader shows while the page is being prepared */
+.mushaf .q-loader { display: none; z-index: 6; }
+.mushaf.preparing .q-loader { display: flex; }
+.mushaf .q-loader .lbl { color: #f2c9c4; font-family: "Cairo", sans-serif; }
 @keyframes spin { to { transform: rotate(360deg); } }
 
 /* ---------- Player ---------- */
@@ -381,7 +399,28 @@ html.native-video #app-root { visibility: hidden; }
 #yt-holder iframe { position: absolute; left: 0; top: 0; width: 1280px; height: 720px; border: 0; pointer-events: none; transform: scale(1.5); transform-origin: 0 0; }
 [dir=auto], .rtl-safe { unicode-bidi: plaintext; }
 #player-spinner { position: absolute; left: 50%; top: 50%; margin: -40px 0 0 -40px; z-index: 3; }
-#subtitle-box { position: absolute; left: 160px; right: 160px; bottom: 110px; text-align: center; font-size: 46px; font-weight: 600; text-shadow: 0 0 8px #000, 0 2px 4px #000; z-index: 2; white-space: pre-line; }
+#subtitle-box { position: absolute; left: 160px; right: 160px; bottom: 110px; text-align: center; font-size: 46px; font-weight: 600; text-shadow: 0 0 8px #000, 0 2px 4px #000; z-index: 2; white-space: pre-line; line-height: 1.3; }
+/* subtitle style (player Options > Subtitle style): 3 fonts x 3 sizes.
+   Fonts: the app's own (Clear), Tajawal Bold (modern, Arabic + English) and Scheherazade New (classic Naskh) */
+@font-face { font-family: "Tajawal Sub"; font-weight: 700; font-display: swap; src: url(../fonts/tajawal-bold-arabic.woff2) format("woff2");
+  unicode-range: U+0600-06FF, U+0750-077F, U+0870-08FF, U+200C-200E, U+2010-2011, U+FB50-FDFF, U+FE70-FEFC; }
+@font-face { font-family: "Tajawal Sub"; font-weight: 700; font-display: swap; src: url(../fonts/tajawal-bold-latin.woff2) format("woff2");
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+2000-206F, U+20AC, U+2122, U+2212; }
+#player-layer.sub-size-s #subtitle-box { font-size: 36px; }
+#player-layer.sub-size-l #subtitle-box { font-size: 60px; }
+#player-layer.sub-font-bold #subtitle-box { font-family: "Tajawal Sub", "Cairo", sans-serif; font-weight: 700; letter-spacing: .01em;
+  text-shadow: -3px -3px 0 #000, 3px -3px 0 #000, -3px 3px 0 #000, 3px 3px 0 #000, 0 -3px 0 #000, 0 3px 0 #000, -3px 0 0 #000, 3px 0 0 #000, 0 4px 10px #000; }
+#player-layer.sub-font-classic #subtitle-box { font-family: "Mushaf Bold", Georgia, "Times New Roman", serif; font-weight: 400; text-shadow: none; }
+#player-layer.sub-font-classic #subtitle-box span { background: rgba(0,0,0,.72); padding: 2px 14px 6px; border-radius: 8px; -webkit-box-decoration-break: clone; box-decoration-break: clone; }
+/* the same for subtitles the TV's video element draws itself (LG, browsers) */
+#html5-player::cue { font-size: 46px; font-weight: 600; }
+#player-layer.sub-size-s #html5-player::cue { font-size: 36px; }
+#player-layer.sub-size-l #html5-player::cue { font-size: 60px; }
+#player-layer.sub-font-bold #html5-player::cue { font-family: "Tajawal Sub", "Cairo", sans-serif; font-weight: 700; background: transparent; text-shadow: -3px -3px 0 #000, 3px -3px 0 #000, -3px 3px 0 #000, 3px 3px 0 #000, 0 4px 10px #000; }
+#player-layer.sub-font-classic #html5-player::cue { font-family: "Mushaf Bold", Georgia, serif; font-weight: 400; background: rgba(0,0,0,.72); }
+/* pointers: a taller invisible area makes the thin timeline easy to click */
+html:not(.touch) .osd-bar { cursor: pointer; }
+html:not(.touch) .osd-bar::before { content: ''; position: absolute; left: 0; right: 0; top: -16px; bottom: -16px; }
 
 #osd { position: absolute; top: 0; right: 0; bottom: 0; left: 0; z-index: 4; transition: opacity .25s; }
 #osd.off { opacity: 0; }
@@ -670,6 +709,14 @@ html[dir=rtl] .no-flex-gap .yt-grid > * { margin: 0 0 26px 22px; }
   .pin-pad > *:nth-child(3n) { margin-right: 0; }
   .osd-center { display: flex; align-items: center; justify-content: center; }
 }
+/* the same, switched on by a script for engines that don't understand @supports either (Tizen 2.x) */
+html.no-grid .account-card { display: flex; flex-wrap: wrap; }
+html.no-grid .account-card > * { width: calc(25% - 12px); margin: 0 16px 16px 0; }
+html.no-grid .account-card > *:nth-child(4n) { margin-right: 0; }
+html.no-grid .pin-pad { display: flex; flex-wrap: wrap; width: 358px; margin: 0 auto; }
+html.no-grid .pin-pad > * { width: 110px; margin: 0 14px 14px 0; }
+html.no-grid .pin-pad > *:nth-child(3n) { margin-right: 0; }
+html.no-grid .osd-center { display: flex; align-items: center; justify-content: center; }
 
 /* ---------- Touchscreens (Android phones and tablets): swipe to scroll, tap, on-screen controls ---------- */
 html.touch .scroll-y, html.touch .billboard-layout > .rows, html.touch .cat-list, html.touch .grid-col, html.touch .ch-col,

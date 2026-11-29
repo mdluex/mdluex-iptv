@@ -10,9 +10,14 @@ one place. It also includes the **Mdluex Industries** YouTube channel, which you
 
 Works on **Samsung**, **LG**, **Android TV / Google TV** and **Amazon Fire TV**.
 
-> **Good to know:** Mdluex IPTV is only a player. It does not come with any channels, movies or series. You sign in
-> with the IPTV subscription you already have (the *server address*, *username* and *password* your provider gave
-> you — often called an "Xtream Codes" login).
+> **⚠️ Important — Mdluex IPTV is only a media player.**
+> It does **not** provide, host, sell or include any channels, movies, series, playlists or other content, and it is
+> not affiliated with any IPTV provider. It does **not** provide hacked, pirated or cracked content and must not be used
+> to access illegal content. Use it only with content and subscriptions you have the legal right to use — you alone
+> are responsible for what you watch with it. See the full [Disclaimer](#disclaimer).
+
+> **Good to know:** You sign in with the IPTV subscription you already have (the *server address*, *username* and
+> *password* your provider gave you — often called an "Xtream Codes" login).
 
 ![Mdluex IPTV home screen](docs/screens/home.png)
 
@@ -24,6 +29,7 @@ Works on **Samsung**, **LG**, **Android TV / Google TV** and **Amazon Fire TV**.
 - [Updating](#updating)
 - [Problems and questions](#help)
 - [Screenshots and video](#screenshots)
+- [Disclaimer](#disclaimer)
 - [License](#license)
 
 <a id="install"></a>
@@ -103,24 +109,51 @@ Samsung TVs only accept apps from outside their store when the app is made for *
 
 <a id="lg"></a>
 ### LG
-LG only allows apps from outside its store through its **Developer Mode** app, plus a free community app store called
-**Homebrew Channel**. You set this up once; after that, installing and updating is easy.
+LG only allows apps from outside its store through its own **Developer Mode** app, plus a free community app store
+called **Homebrew Channel**. You set this up once; after that, installing and updating is easy. You need a computer
+(Windows, Mac or Linux) on the same Wi-Fi as the TV for about 10 minutes.
 
-1. On a computer or phone, create a free account at
-   [webostv.developer.lge.com](https://webostv.developer.lge.com).
-2. On the TV, install **Developer Mode** from the LG Content Store, sign in with that account and turn
-   **Dev Mode Status** on. The TV restarts.
-3. Install **Homebrew Channel** on the TV by following the
-   [Homebrew Channel guide](https://www.webosbrew.org/devmode/) (it uses a free computer program called
-   *webOS Dev Manager*).
-4. On the TV, open **Homebrew Channel → Settings → Add repository** and enter:
+✅ Mdluex IPTV is **tested and working on LG webOS** TVs.
+
+**Step 1 — on the TV: turn on Developer Mode**
+1. On a phone or computer, create a free LG Developer account at
+   [webostv.developer.lge.com](https://webostv.developer.lge.com) (**Sign in** → create an account).
+2. On the TV, open the **LG Content Store**, search for **Developer Mode** and install it.
+3. Open **Developer Mode**, sign in with that account and turn **Dev Mode Status** on. The TV restarts.
+4. Open **Developer Mode** again and turn **Key Server** on. Write down the TV's **IP address** and the
+   6-character **passphrase** shown in the app (capital letters matter).
+   - Key Server only has to be on while you add the TV in step 2. It's normal that it's off again after a restart.
+
+**Step 2 — on a computer: install Homebrew Channel**
+1. Download **[webOS Dev Manager](https://github.com/webosbrew/dev-manager-desktop/releases/latest)** (free, for
+   Windows, macOS and Linux) and install it.
+2. Choose **Add device** and type the TV's IP address and the passphrase. Leave the other settings as they are.
+3. Open **Apps**, find **Homebrew Channel** in the list and choose **Install**. It appears on the TV.
+
+**Step 3 — on the TV: add our list and install Mdluex IPTV**
+1. Open **Homebrew Channel → Settings → Add repository** and enter:
    ```
    https://mdluex.github.io/mdluex-iptv/lg/apps.json
    ```
-5. Go back to the app list, find **Mdluex IPTV** and install it.
+2. Go back to the app list, find **Mdluex IPTV** and choose **Install**. New versions show up there by themselves.
 
-> LG's Developer Mode turns itself off after 1000 hours (about 6 weeks). Open the **Developer Mode** app on the TV
-> now and then and press **Extend** so your apps keep working.
+> **Developer Mode only lasts for a limited time.** The Developer Mode app shows what's left as **Remain Session**
+> (on current TVs up to 1000 hours, about 6 weeks; older TVs had less). Before it runs out, open **Developer Mode**
+> and press **Extend** — the TV must be online. If it runs out, the TV removes the apps you installed this way: turn
+> **Dev Mode Status** on again and reinstall. Only rooted TVs (an advanced step not covered here) keep Homebrew Channel
+> apps without this timer.
+
+<details>
+<summary><b>Rather install the file directly? Use webOS Dev Manager</b></summary>
+
+1. Do *Step 1*, then add the TV in webOS Dev Manager as in *Step 2*.
+2. Download the file ending in **`-lg-webos.ipk`** (for example `MdluexIPTV-vX.Y.Z-lg-webos.ipk`) from the
+   [latest release](https://github.com/mdluex/mdluex-iptv/releases/latest).
+3. In webOS Dev Manager open **Apps**, choose to install a package file (`.ipk`) and pick that file. Do the same with
+   each new version to update.
+</details>
+
+> **⚠️ Not an LG TV? Some webOS TVs from other brands don't allow it.** Some TVs from other brands that use webOS can open the Developer Mode app but don't allow installing apps with it. First try: turn the TV fully off at the wall for a minute, check that the Developer Mode app shows time left in "Remain Session", and keep the computer and TV on the same network (no VPN). If it still can't connect, use an Android TV / Google TV / Fire TV device with the Android version (Downloader app → `mdluex.github.io/mdluex-iptv/apk`, see [Android TV](#androidtv)). Tip: switch on HDMI-CEC (often called SIMPLINK or Anynet+) on the TV and on the device — then the TV's own remote controls Mdluex IPTV, so you only need one remote.
 
 <a id="first-time"></a>
 ## First time: add your subscription
@@ -206,9 +239,16 @@ address of your phone/computer again, put it in the TV's **Developer Mode → Ho
 The TV won't accept the app's signature. Run the installer again — it now gives the TV permission and removes an
 old copy signed by someone else, then retries. If it still fails, use **Apps2Samsung** instead.
 
-**LG: the app stopped opening after a few weeks.**
-LG's Developer Mode ran out. Open the **Developer Mode** app on the TV, sign in, and turn it on again (or press
-**Extend** before it runs out).
+**LG: the app disappeared or stopped opening after a few weeks.**
+LG's Developer Mode time ran out and the TV removed the apps. Open the **Developer Mode** app on the TV, sign in, turn
+**Dev Mode Status** on again, then reinstall Homebrew Channel and Mdluex IPTV. Next time press **Extend** before it
+runs out.
+
+**LG: webOS Dev Manager can't connect to my TV ("timeout").**
+Check that the computer and TV are on the same Wi-Fi, that **Dev Mode Status** and **Key Server** are on, and that you
+typed the TV's current IP address and passphrase. Routers can change the TV's address — give the TV a fixed address in
+your router if it keeps changing. Some webOS TVs from other brands don't allow developer installs
+at all — then use an Android TV / Google TV / Fire TV device (with HDMI-CEC on, the TV's remote controls it).
 
 **I forgot my parental PIN.**
 The starting PIN is **0000**. If you changed it and forgot it, uninstall the app and install it again (on Fire TV and
@@ -216,7 +256,8 @@ Android TV you can instead clear the app's data in the TV's app settings). This 
 subscription, so you'll need to add it again.
 
 **Does it cost anything? Does it include channels?**
-The app is free. It doesn't include any channels — you need your own IPTV subscription.
+The app is free. It doesn't include any channels — you need your own IPTV subscription that you have the legal right
+to use (see the [Disclaimer](#disclaimer)).
 
 Still stuck? Email **[hello@mdluex.com](mailto:hello@mdluex.com)** or [open an issue](https://github.com/mdluex/mdluex-iptv/issues) — tell us your TV model and what happens.
 
@@ -251,6 +292,20 @@ Mdluex IPTV is free and has no ads. If you enjoy it, you can support it on **[Pa
 
 ## For developers
 How to build, test and release the app: **[DEVELOPERS.md](DEVELOPERS.md)**.
+
+<a id="disclaimer"></a>
+## Disclaimer
+- **Mdluex IPTV is only a media player.** It does not provide, host, sell or include any channels, movies, series,
+  playlists or other content, and it is not affiliated with, endorsed by or connected to any IPTV provider.
+- It does **not** provide hacked, pirated, cracked or otherwise illegal content, and it **must not** be used to access
+  such content.
+- **Use it only with content and subscriptions you have the legal right to use.**
+- **You alone are responsible** for the content you access with this app and for having the rights or licences to
+  it. The author (**Mahmoud Salah / Mdluex Industries**) is not responsible for any misuse of the app or of
+  **Mdluex IPTV Server**.
+
+This notice is not legal advice. If you are unsure whether you may watch something, ask the content owner or your
+provider before using it.
 
 <a id="license"></a>
 ## License

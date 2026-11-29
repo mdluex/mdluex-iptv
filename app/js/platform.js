@@ -31,7 +31,7 @@ var Platform = (function () {
 
   return {
     name: name,
-    version: '1.5.6',
+    version: '1.6.0',
     device: device,
     fireTV: device === 'firetv',
     colorKeys: colorKeys,
@@ -83,6 +83,12 @@ var Platform = (function () {
       } catch (e) {}
       window.open('https://www.youtube.com/watch?v=' + id, '_blank');
       return false;
+    },
+
+    /* the notch / camera hole of a phone, as shares of the screen on each side; all 0 elsewhere */
+    cutout: function () {
+      try { if (name === 'android' && MdxNative.cutout) { var c = JSON.parse(MdxNative.cutout()); if (c) return { l: +c.l || 0, t: +c.t || 0, r: +c.r || 0, b: +c.b || 0 }; } } catch (e) {}
+      return { l: 0, t: 0, r: 0, b: 0 };
     },
 
     /* This TV's home-network address, or null: cb('192.168.1.20') */

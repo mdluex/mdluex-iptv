@@ -5,6 +5,7 @@ import java.net.Inet4Address;
 import java.net.InetAddress;
 import java.net.NetworkInterface;
 import java.util.Collections;
+import java.util.Locale;
 import android.app.Activity;
 import android.app.UiModeManager;
 import android.content.Intent;
@@ -80,6 +81,22 @@ public class MainActivity extends Activity {
         web.setBackgroundColor(Color.TRANSPARENT);
         root.addView(web, new FrameLayout.LayoutParams(-1, -1));
         setContentView(root);
+        // phones with a notch / camera hole: tell the page where it is (as a share of the screen), so nothing is drawn
+        // under it. Devices without one report 0 and look exactly as before.
+        root.setOnApplyWindowInsetsListener((v, ins) -> {
+            float l = 0, t = 0, r = 0, b = 0, w = Math.max(1, v.getWidth()), h = Math.max(1, v.getHeight());
+            if (Build.VERSION.SDK_INT >= 28 && ins.getDisplayCutout() != null) {
+                android.view.DisplayCutout c = ins.getDisplayCutout();
+                l = c.getSafeInsetLeft() / w; t = c.getSafeInsetTop() / h; r = c.getSafeInsetRight() / w; b = c.getSafeInsetBottom() / h;
+            }
+            String j = String.format(Locale.US, "{\"l\":%.4f,\"t\":%.4f,\"r\":%.4f,\"b\":%.4f}", l, t, r, b);
+            if (!j.equals(cutout)) {
+                cutout = j;
+                web.post(() -> web.evaluateJavascript("window.dispatchEvent(new Event('resize'))", null));
+            }
+            return ins;
+        });
+        root.addOnLayoutChangeListener((v, a, b2, c2, d, e, f, g, i) -> v.requestApplyInsets());
 
         WebSettings s = web.getSettings();
         s.setJavaScriptEnabled(true);
@@ -113,6 +130,7 @@ public class MainActivity extends Activity {
         }
     }
 
+    private volatile String cutout = "{\"l\":0,\"t\":0,\"r\":0,\"b\":0}";
     private long lastBack;
     /** Back can arrive both as a key event and as a back callback: send it to the app only once. */
     private void sendBack() {
@@ -357,6 +375,8 @@ public class MainActivity extends Activity {
         /** "firetv" on Amazon Fire TV devices, otherwise "androidtv" */
         /** "firetv", "androidtv", or "mobile" (a phone or tablet: the only kind that gets touch controls) */
         @JavascriptInterface public String device() { return isFireTV() ? "firetv" : (isTV() ? "androidtv" : "mobile"); }
+        /* where the screen's notch is: shares of the width / height on each side ({l,t,r,b}, 0 = none) */
+        @JavascriptInterface public String cutout() { return cutout; }
         /* this device's home-network address (the app searches that network for a Mdluex IPTV Server) */
         @JavascriptInterface public String localIp() {
             try {

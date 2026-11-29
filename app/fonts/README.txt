@@ -3,3 +3,5 @@ Fonts bundled with Mdluex IPTV (unmodified files from Google Fonts), all under t
 cairo-arabic.woff2          Cairo (Arabic)              Copyright The Cairo Project Authors
 amiri-quran.woff2           Amiri Quran                 Copyright The Amiri Project Authors
 scheherazade-regular.woff2  Scheherazade New (Regular)  Copyright SIL International
+tajawal-bold-arabic.woff2   Tajawal Bold (Arabic)       Copyright Boutros Fonts
+tajawal-bold-latin.woff2    Tajawal Bold (Latin)        Copyright Boutros Fonts

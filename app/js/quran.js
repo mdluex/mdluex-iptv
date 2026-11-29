@@ -276,7 +276,7 @@ var Quran = (function () {
       var wrap = h('div', { class: 'scroll-y quran-list' });
       main.appendChild(h('div', { class: 'quran-bg' }));
       main.appendChild(wrap);
-      wrap.appendChild(h('div', { class: 'spinner center-spin' }));
+      wrap.appendChild(loader('Loading the Quran…'));
       Quran.decorations();   // decorations load while the list is open
       return Quran.chapters().then(function (list) {
         wrap.innerHTML = '';
@@ -359,7 +359,8 @@ var Quran = (function () {
       paper.appendChild(pageNo);
       root.appendChild(paper);
       main.appendChild(root);
-      scroller.appendChild(h('div', { class: 'spinner center-spin' }));
+      // shown over the (still hidden) page until the text, fonts and decorations are all ready
+      root.appendChild(h('div', { class: 'loader q-loader' }, [h('div', { class: 'ring' }), h('div', { class: 'lbl', text: T('Loading the surah…') })]));
       var ch = params.ch, prefs = Quran.prefs(), rec = Quran.reciter();
 
       root.classList.add('preparing');   // hidden until text, fonts and decorations are all ready

@@ -17,13 +17,24 @@ function b64(s) {
 
 var Api = (function () {
   function sleep(ms) { return new Promise(function (r) { setTimeout(r, ms); }); }
+  /* With no internet at all, wait (up to 20 s) for it to come back instead of failing straight away */
+  function waitOnline() {
+    if (typeof navigator === 'undefined' || navigator.onLine !== false) return Promise.resolve();
+    return new Promise(function (res) {
+      var t = setTimeout(done, 20000);
+      function done() { clearTimeout(t); window.removeEventListener('online', done); res(); }
+      window.addEventListener('online', done);
+    });
+  }
+  /* worth trying again: no answer, too slow, an empty reply or a busy server (5xx) — not a wrong login */
+  function transient(e) { return e && (e.kind === 'network' || e.kind === 'timeout' || e.kind === 'empty' || (e.kind === 'http' && e.status >= 500)); }
 
   function getJSON(url, timeout) {
     var ctl = typeof AbortController !== 'undefined' ? new AbortController() : null;
     var timer = setTimeout(function () { if (ctl) ctl.abort(); }, timeout);
     return fetch(url, { signal: ctl ? ctl.signal : undefined, cache: 'no-store' })
       .then(function (r) {
-        if (!r.ok) throw new ApiError(T('Server answered with error {0}', r.status), 'http');
+        if (!r.ok) { var he = new ApiError(T('Server answered with error {0}', r.status), 'http'); he.status = r.status; throw he; }
         return r.text();
       })
       .then(function (txt) {
@@ -53,24 +64,37 @@ var Api = (function () {
     var self = this, key = JSON.stringify(params || {}), ttl = opts.ttl == null ? 60 * 60 * 1000 : opts.ttl;
     var c = this.cache[key];
     if (c && Date.now() - c.t < ttl) return Promise.resolve(c.v);
-    var retries = opts.retries == null ? 2 : opts.retries, timeout = opts.timeout || 15000;
+    var retries = opts.retries == null ? 3 : opts.retries, timeout = opts.timeout || 15000;
     // a whole catalog (no category) can be many MB: give it time instead of aborting and starting over
     if (params && /^get_(vod_streams|series|live_streams)$/.test(params.action) && params.category_id == null) { timeout = Math.max(timeout, 90000); retries = Math.min(retries, 1); }
     var attempt = 0;
     function run() {
-      return getJSON(self.url(params), timeout).catch(function (e) {
-        if (attempt++ < retries) return sleep(800 * attempt).then(run);
+      return waitOnline().then(function () { return getJSON(self.url(params), timeout); }).catch(function (e) {
+        // only passing problems are retried: 1 s, 2 s, 4 s (+ a little randomness so many TVs don't retry together)
+        if (transient(e) && attempt++ < retries) return sleep(1000 * Math.pow(2, attempt - 1) + Math.random() * 400).then(run);
         throw e;
       });
     }
-    return run().then(function (v) { if (ttl > 0) self.cache[key] = { t: Date.now(), v: v }; return v; });
+    return run().then(function (v) { if (ttl > 0) self.cache[key] = { t: Date.now(), v: v }; return v; }, function (e) {
+      // the connection dropped, but this list was loaded before: keep showing it instead of an error
+      if (c && transient(e)) return c.v;
+      throw e;
+    });
   };
 
   /* Account check: retries harder because this is what decides if the user gets in. */
   Xtream.prototype.account = function () {
-    return this.call({}, { ttl: 0, retries: 3, timeout: 12000 }).then(function (d) {
+    var self = this;
+    function check(d) {
       if (!d || typeof d !== 'object' || !d.user_info) throw new ApiError(T('Server reply had no account information'), 'noinfo');
       return d;
+    }
+    return this.call({}, { ttl: 0, retries: 3, timeout: 20000 }).then(check, function (e) {
+      // no answer at all: maybe the server only speaks the other protocol (http <-> https) — try it once and keep it
+      if (!(e.kind === 'network' || e.kind === 'timeout') || self._swapped) throw e;
+      var other = /^https:/i.test(self.base) ? self.base.replace(/^https:/i, 'http:') : self.base.replace(/^http:/i, 'https:');
+      var orig = self.base; self.base = other; self._swapped = true;
+      return self.call({}, { ttl: 0, retries: 1, timeout: 15000 }).then(check, function () { self.base = orig; throw e; });
     });
   };
   function arr(v) { return Array.isArray(v) ? v : (v && typeof v === 'object' ? Object.keys(v).map(function (k) { return v[k]; }) : []); }
