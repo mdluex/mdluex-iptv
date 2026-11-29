@@ -46,7 +46,13 @@ import androidx.media3.common.text.CueGroup;
 import androidx.media3.common.util.UnstableApi;
 import androidx.media3.datasource.DefaultDataSource;
 import androidx.media3.datasource.DefaultHttpDataSource;
+import androidx.media3.exoplayer.DefaultLoadControl;
+import androidx.media3.exoplayer.DefaultRenderersFactory;
 import androidx.media3.exoplayer.ExoPlayer;
+import androidx.media3.exoplayer.SeekParameters;
+import androidx.media3.exoplayer.upstream.DefaultBandwidthMeter;
+import androidx.media3.extractor.DefaultExtractorsFactory;
+import androidx.media3.extractor.ts.DefaultTsPayloadReaderFactory;
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory;
 
 import org.json.JSONArray;
@@ -255,9 +261,24 @@ public class MainActivity extends Activity {
                 .setUserAgent("MdluexIPTV-AndroidTV/" + BuildConfigVersion.NAME)
                 .setAllowCrossProtocolRedirects(true) // load-balancer redirects
                 .setConnectTimeoutMs(15000).setReadTimeoutMs(30000);
+        // movies sent as plain .ts / files without an index: still seekable, and the duration is known
+        DefaultExtractorsFactory extractors = new DefaultExtractorsFactory()
+                .setConstantBitrateSeekingEnabled(true)
+                .setConstantBitrateSeekingAlwaysEnabled(true)
+                .setTsExtractorFlags(DefaultTsPayloadReaderFactory.FLAG_ALLOW_NON_IDR_KEYFRAMES
+                        | DefaultTsPayloadReaderFactory.FLAG_DETECT_ACCESS_UNITS);
         player = new ExoPlayer.Builder(this)
-                .setMediaSourceFactory(new DefaultMediaSourceFactory(new DefaultDataSource.Factory(this, http)))
+                // if the hardware decoder refuses a stream, try the next one instead of failing
+                .setRenderersFactory(new DefaultRenderersFactory(this).setEnableDecoderFallback(true))
+                .setMediaSourceFactory(new DefaultMediaSourceFactory(new DefaultDataSource.Factory(this, http), extractors))
+                // adaptive streams start at a high quality (not the lowest) and step down only if the line is slow
+                .setBandwidthMeter(new DefaultBandwidthMeter.Builder(this).setInitialBitrateEstimate(12_000_000L).build())
+                // start as soon as 1.5 s is ready, keep up to 50 s ahead for a smooth picture
+                .setLoadControl(new DefaultLoadControl.Builder()
+                        .setBufferDurationsMs(15000, 50000, 1500, 3000)
+                        .setPrioritizeTimeOverSizeThresholds(true).build())
                 .build();
+        player.setSeekParameters(live ? SeekParameters.DEFAULT : SeekParameters.CLOSEST_SYNC);   // seeks land at once
         player.setVideoSurfaceView(surface);
         MediaItem.Builder item = new MediaItem.Builder().setUri(Uri.parse(url));
         if (url.toLowerCase().contains(".m3u8")) item.setMimeType(MimeTypes.APPLICATION_M3U8);

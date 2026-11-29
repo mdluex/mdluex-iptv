@@ -3,11 +3,20 @@ var Player = (function () {
   var cb = {};
   function emit(name, v) { if (cb[name]) cb[name](v); }
   function hasAV() { return typeof webapis !== 'undefined' && webapis.avplay; }
+  /* 4K TV? Then AVPlay must be told, or 4K movies are refused or played at a lower resolution. Asked once. */
+  var uhd = null;
+  function uhdPanel() {
+    if (uhd === null) { uhd = false; try { uhd = !!(webapis.productinfo && webapis.productinfo.isUdPanelSupported()); } catch (e) {} }
+    return uhd;
+  }
 
   /* ---------- Samsung AVPlay ---------- */
   var AV = {
-    open: function (url, startMs) {
-      var av = webapis.avplay;
+    open: function (url, startMs, opts, plain) {
+      var av = webapis.avplay, self = this;
+      opts = opts || {};
+      // 4K mode: movies and episodes, and live channels named 4K/UHD (some ordinary live streams refuse it)
+      var want4k = !plain && uhdPanel() && (!opts.live || /\b(4k|uhd|2160p?)\b/i.test(opts.title || ''));
       try { av.stop(); } catch (e) {} try { av.close(); } catch (e) {}
       var hole = document.getElementById('av-player'), layer = document.getElementById('player-layer');
       // back to full screen from the Live TV preview (which shows this player in the card's place)
@@ -17,6 +26,9 @@ var Player = (function () {
         av.open(url);
         av.setDisplayRect(0, 0, 1920, 1080);
         av.setDisplayMethod('PLAYER_DISPLAY_MODE_LETTER_BOX');
+        if (want4k) { try { av.setStreamingProperty('SET_MODE_4K', 'TRUE'); } catch (e) {} }
+        // adaptive (HLS) streams: start at the best quality instead of the lowest; it still steps down on a slow line
+        if (/\.m3u8(\?|$)/i.test(url)) { try { av.setStreamingProperty('ADAPTIVE_INFO', 'STARTBITRATE=HIGHEST'); } catch (e) {} }
         av.setListener({
           onbufferingstart: function () { emit('buffering', true); },
           onbufferingprogress: function () {},
@@ -35,7 +47,11 @@ var Player = (function () {
           emit('buffering', false);
           var go = function () { try { av.play(); } catch (e) { emit('error', T('Could not start: {0}', e.message)); } emit('ready'); };
           if (startMs > 0) { try { av.seekTo(startMs, go, go); } catch (e) { go(); } } else go();
-        }, function (e) { emit('buffering', false); emit('error', T('Could not open the stream ({0})', e)); });
+        }, function (e) {
+          // refused in 4K mode: open it once more the ordinary way before showing an error
+          if (want4k) { self.open(url, startMs, opts, true); return; }
+          emit('buffering', false); emit('error', T('Could not open the stream ({0})', e));
+        });
       } catch (e) { emit('error', T('Could not open the stream ({0})', e.message)); }
     },
     paused: function () { try { return webapis.avplay.getState() === 'PAUSED'; } catch (e) { return false; } },
@@ -86,9 +102,11 @@ var Player = (function () {
       video.ontimeupdate = function () { emit('time', video.currentTime * 1000); };
       video.onended = function () { emit('end'); };
       video.onerror = function () { emit('error', 'This browser cannot play this stream (TS/HLS streams play on the TV).'); };
-      video.onloadedmetadata = function () { if (startMs > 0) video.currentTime = startMs / 1000; emit('ready'); };
+      video.onloadedmetadata = function () { if (startMs > 0 && Math.abs(video.currentTime * 1000 - startMs) > 2000) video.currentTime = startMs / 1000; emit('ready'); };
       emit('buffering', true);
-      video.src = url;
+      video.preload = 'auto';
+      // ask for the resume point in the first request instead of loading the start and jumping (MP4/MKV movies)
+      video.src = startMs > 0 && !/\.m3u8(\?|$)/i.test(url) ? url + '#t=' + (startMs / 1000).toFixed(1) : url;
       video.play().catch(function () {});
     },
     paused: function () { return video && video.paused; },

@@ -105,7 +105,7 @@ var PlayerUI = (function () {
   /* ---------- OSD ---------- */
   function showOsd(ms) {
     if (!S) return;
-    osd.classList.remove('off');
+    osd.classList.remove('off'); updateBar();
     clearTimeout(hideTimer);
     if (ms !== 0) hideTimer = setTimeout(function () {
       if (S && !S.paused() && S.seekPending == null && !S.blocking) osd.classList.add('off');
@@ -171,8 +171,13 @@ var PlayerUI = (function () {
   }
   function updateBar() {
     if (!S || !S.ui || !S.ui.fill) return;
+    // hidden timeline: no drawing over the video (it is redrawn the moment it shows again)
+    if (S.seekPending == null && osd.classList.contains('off')) { S.ui.last = ''; return; }
     var dur = curDur(), t = S.seekPending != null ? S.seekPending : curTime();
     var pct = dur ? Math.min(100, t / dur * 100) : 0;
+    var key = Math.floor(t / 1000) + '/' + Math.floor(dur / 1000) + '/' + (pct * 10 | 0);
+    if (S.seekPending == null && key === S.ui.last) return;   // same second and same spot: nothing to redraw
+    S.ui.last = key;
     S.ui.fill.style.width = pct + '%'; S.ui.knob.style.left = pct + '%';
     S.ui.tCur.textContent = fmtTime(t);
     S.ui.tLeft.textContent = dur ? '-' + fmtTime(dur - t) : '';
