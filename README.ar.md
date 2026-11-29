@@ -51,13 +51,8 @@
 2. اذهب إلى **Settings → My Fire TV → Developer options → Install unknown apps** وفعّلها لتطبيق **Downloader**.
    - لا تجد *Developer options*؟ اذهب إلى **Settings → My Fire TV → About**، واضغط على اسم جهازك
      **7 مرات**، ثم ارجع للخلف وستظهر.
-3. افتح **Downloader**، واكتب هذا العنوان ثم اضغط **Go**:
-   <div dir="ltr">
-
-   ```
-   mdluex.github.io/mdluex-iptv/apk
-   ```
-   </div>
+3. افتح **Downloader**، واكتب الرقم **`2805086`** ثم اضغط **Go**
+   (أو اكتب العنوان [`mdluex.github.io/mdluex-iptv/apk`](https://mdluex.github.io/mdluex-iptv/apk/)).
 4. سيتم تحميل أحدث إصدار تلقائيًا. اختر **Install** ثم **Open**.
 5. بعد ذلك ستجده في **Your Apps & Channels**.
 
@@ -67,13 +62,8 @@
 <a id="androidtv"></a>
 ### Android TV / Google TV
 1. على الشاشة، ثبّت تطبيقًا مجانيًا لتحميل الملفات، مثل **Downloader** من متجر Google Play.
-2. افتحه واذهب إلى هذا العنوان:
-   <div dir="ltr">
-
-   ```
-   mdluex.github.io/mdluex-iptv/apk
-   ```
-   </div>
+2. افتحه، واكتب الرقم **`2805086`** ثم اضغط **Go**
+   (أو اذهب إلى العنوان [`mdluex.github.io/mdluex-iptv/apk`](https://mdluex.github.io/mdluex-iptv/apk/)).
 3. عندما يطلب أندرويد، اسمح له **بتثبيت التطبيقات غير المعروفة** (Install unknown apps)، ثم اختر **Install**.
 4. افتح **Mdluex IPTV** من قائمة التطبيقات.
 
@@ -219,7 +209,7 @@
 
 <a id="updating"></a>
 ## التحديث
-- **Fire TV / Android TV:** كرّر خطوات التثبيت (Downloader → `mdluex.github.io/mdluex-iptv/apk`). سيبقى اشتراكك
+- **Fire TV / Android TV:** كرّر خطوات التثبيت (Downloader → الرقم **`2805086`**). سيبقى اشتراكك
   ومفضّلتك كما هي.
 - **سامسونج:** سيظهر التحديث في Apps2Samsung — ثبّته من هناك.
 - **إل جي:** سيظهر التحديث في Homebrew Channel.

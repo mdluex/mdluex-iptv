@@ -140,6 +140,13 @@ html[lang="ar"] h2 { line-height: 1.45; letter-spacing: 0; }
 .step-text p + p { margin-top: 8px; }
 .tip { font-size: 14px; background: var(--panel2); border-radius: 10px; padding: 8px 12px; }
 .code { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+/* addresses are links too: click to open (still copyable with the button) */
+.code-link { text-decoration: none; }
+.code-link code { cursor: pointer; transition: border-color .12s ease, color .12s ease; }
+.code-link:hover code, .code-link:focus-visible code { border-color: var(--accent); color: var(--accent); border-style: solid; }
+/* the Downloader code: big and easy to read from the sofa */
+.code .dl-code { font-size: 28px; letter-spacing: 4px; padding: 8px 18px; border-style: solid; border-color: var(--accent); color: var(--accent); }
+.code-or { margin: 10px 0 6px; color: var(--muted); font-size: 15px; }
 .code code { font-family: Consolas, "SF Mono", Menlo, monospace; font-size: 16px; font-weight: 700; color: var(--text); background: var(--panel2); border: 1px dashed var(--line); padding: 8px 12px; border-radius: 8px; word-break: break-all; }
 .copy { height: 36px; padding: 0 14px; border-radius: 8px; border: 1px solid var(--line); background: var(--panel); color: var(--text); font: inherit; font-size: 14px; font-weight: 700; cursor: pointer; }
 .copy:hover { border-color: var(--accent); color: var(--accent); }

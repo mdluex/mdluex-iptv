@@ -37,7 +37,7 @@
     'fire.1.t': 'حمّل تطبيق «Downloader» المجاني', 'fire.1.p': 'على جهاز Fire TV ابحث عن Downloader في متجر التطبيقات وثبّته.',
     'fire.2.t': 'اسمح له بتثبيت التطبيقات', 'fire.2.p': 'الإعدادات ← My Fire TV ← Developer options ← Install unknown apps ← فعّلها لتطبيق Downloader.',
     'fire.2.tip': 'لا تجد «Developer options»؟ اذهب إلى الإعدادات ← My Fire TV ← About واضغط على اسم جهازك ٧ مرات.',
-    'fire.3.t': 'اكتب هذا العنوان واضغط Go', 'fire.3.p': 'سيتم تحميل أحدث إصدار تلقائيًا.',
+    'fire.3.t': 'اكتب هذا الرقم واضغط Go', 'fire.3.or': 'أو اكتب هذا العنوان:', 'fire.3.p': 'سيتم تحميل أحدث إصدار تلقائيًا.',
     'fire.4.t': 'اختر Install ثم Open', 'fire.4.p': 'في المرة القادمة ستجد Mdluex IPTV في «Your Apps & Channels».',
     'fire.vega': 'أحدث أجهزة Fire TV التي تعمل بنظام Vega OS لا تسمح بتثبيت تطبيقات من خارج متجر أمازون، لذلك لن يعمل عليها Mdluex IPTV.',
     'and.1.t': 'حمّل تطبيق «Downloader» المجاني', 'and.1.p': 'ثبّت Downloader (من AFTVnews) من متجر Google Play على شاشتك.',
