@@ -531,6 +531,15 @@ var PlayerUI = (function () {
       items.push({ label: 'Off', a: 'text', index: -1, checked: tOff });
       tr.text.forEach(function (t) { items.push({ label: t.label, a: 'text', index: t.index, checked: !tOff && tCur === t.index }); });
     }
+    // resolutions: only when the stream offers more than one (a lower one uses less internet)
+    var q = Player.qualities(), qCap = +(Store.settings().maxHeight || 0);
+    if (q.list.length > 1) {
+      items.push({ head: 'Quality' });
+      items.push({ label: 'Auto (best for your connection)', a: 'quality', h: 0, checked: !qCap });
+      q.list.forEach(function (v) {
+        items.push({ label: v.h + 'p', value: v.bw ? (v.bw / 1e6).toFixed(1) + ' Mbps' : '', a: 'quality', h: v.h, checked: !!qCap && (q.current ? q.current === v.h : qCap === v.h) });
+      });
+    }
     if (S.kind !== 'yt') {
       items.push({ head: 'Picture' });
       [['fit', 'Fit to screen'], ['fill', 'Stretch'], ['auto', 'Original aspect']].forEach(function (x) { items.push({ label: x[1], a: 'aspect', mode: x[0], checked: S.aspect === x[0] }); });
@@ -548,6 +557,7 @@ var PlayerUI = (function () {
       if (it.a === 'audio') { Player.selectTrack('AUDIO', it.index); savePref('audio', { index: it.index, label: it.label }); App.toast(T('Audio: {0}', it.label)); }
       if (it.a === 'text') { Player.selectTrack('TEXT', it.index); savePref('text', it.index < 0 ? { off: true } : { index: it.index, label: it.label }); App.toast(T('Subtitles: {0}', T(it.label))); }
       if (it.a === 'aspect') { S.aspect = it.mode; Player.setAspect(it.mode); savePref('aspect', it.mode); }
+      if (it.a === 'quality') { Store.setSetting('maxHeight', it.h); Player.setQuality(it.h); App.toast(T('Quality: {0}', it.h ? it.h + 'p' : T('Auto'))); }
       if (it.a === 'sleep') sleepMenu();
       if (it.a === 'substyle') { subStyleMenu(); return; }
       if (it.a === 'restart') seekTo(0);

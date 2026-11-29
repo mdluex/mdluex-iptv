@@ -247,6 +247,69 @@ var Player = (function () {
     if (type === 'TEXT' && video.textTracks) for (i = 0; i < video.textTracks.length; i++) video.textTracks[i].mode = i === index ? 'showing' : 'disabled';
   };
 
+  /* ---------- Quality: streams that come in several resolutions (HLS) ----------
+     The app reads the stream's list of resolutions and plays exactly the one the viewer picked; a lower one uses
+     less internet. "Auto" (0) lets the player choose. Android uses ExoPlayer's own limit instead. */
+  var Q = { tok: 0, list: [], sep: false, url: null, opts: {} };
+  function isHls(url) { return /\.m3u8(\?|$)/i.test(url); }
+  function absUrl(u, base) {
+    if (/^[a-z][a-z0-9+.-]*:/i.test(u)) return u;
+    var m = /^([a-z]+:\/\/[^\/?#]+)([^?#]*)/i.exec(base);
+    if (!m) return u;
+    if (u.charAt(0) === '/') return m[1] + u;
+    return m[1] + m[2].replace(/[^\/]*$/, '') + u;
+  }
+  function loadVariants(url, done) {
+    var x = new XMLHttpRequest(), fin = false;
+    function end(r) { if (fin) return; fin = true; clearTimeout(to); done(r); }
+    var to = setTimeout(function () { try { x.abort(); } catch (e) {} end({ list: [], sep: false }); }, 5000);
+    x.onreadystatechange = function () {
+      if (x.readyState !== 4) return;
+      var text = x.status >= 200 && x.status < 400 ? x.responseText || '' : '', base = x.responseURL || url;
+      var lines = text.split(/\r?\n/), byH = {}, sep = /#EXT-X-MEDIA:[^\n]*TYPE=AUDIO[^\n]*URI=/.test(text);
+      for (var i = 0; i < lines.length; i++) {
+        var l = lines[i];
+        if (l.indexOf('#EXT-X-STREAM-INF') !== 0) continue;
+        var res = /RESOLUTION=(\d+)x(\d+)/.exec(l), bw = /[^-]BANDWIDTH=(\d+)/.exec(l), uri = '';
+        for (var j = i + 1; j < lines.length; j++) { var n = lines[j].trim(); if (n && n.charAt(0) !== '#') { uri = n; break; } }
+        if (!res || !uri) continue;
+        var hgt = +res[2], b = bw ? +bw[1] : 0;
+        if (!byH[hgt] || b > byH[hgt].bw) byH[hgt] = { h: hgt, bw: b, uri: absUrl(uri, base) };
+      }
+      var list = Object.keys(byH).map(function (k) { return byH[k]; }).sort(function (a, b) { return b.h - a.h; });
+      end({ list: list.length > 1 ? list : [], sep: sep });
+    };
+    x.onerror = function () { end({ list: [], sep: false }); };
+    try { x.open('GET', url, true); x.send(); } catch (e) { end({ list: [], sep: false }); }
+  }
+  function capNow() { try { return +(Store.settings().maxHeight || 0); } catch (e) { return 0; } }
+  // the best resolution not above the cap (or the smallest when all are above it)
+  function chooseVariant(cap) {
+    if (!cap || !Q.list.length || Q.sep) return null;
+    var fit = Q.list.filter(function (v) { return v.h <= cap; });
+    return fit.length ? fit[0] : Q.list[Q.list.length - 1];
+  }
+  function openWithQuality(url, opts, startMs) {
+    var my = ++Q.tok, im = impl;
+    Q.url = url; Q.opts = opts; Q.list = []; Q.sep = false; Q.playing = 0;
+    if (im === NATIVE) { try { MdxNative.setMaxHeight(capNow()); } catch (e) {} im.open(url, startMs, opts); return; }
+    if (im === SIM || !isHls(url)) { im.open(url, startMs, opts); return; }
+    var cap = capNow();
+    if (!cap) {   // Auto: start at once, read the list of resolutions alongside for the Options menu
+      im.open(url, startMs, opts);
+      loadVariants(url, function (r) { if (my === Q.tok) { Q.list = r.list; Q.sep = r.sep; } });
+      return;
+    }
+    emit('buffering', true);
+    loadVariants(url, function (r) {
+      if (my !== Q.tok || impl !== im) return;
+      Q.list = r.list; Q.sep = r.sep;
+      var v = chooseVariant(cap);
+      Q.playing = v ? v.h : 0;
+      im.open(v ? v.uri : url, startMs, opts);
+    });
+  }
+
   var impl = null;
   return {
     on: function (handlers) { cb = handlers || {}; },
@@ -254,7 +317,22 @@ var Player = (function () {
       opts = opts || {};
       if (impl) impl.stop();
       impl = /^demo:/.test(url) ? SIM : hasAV() ? AV : hasNative() ? NATIVE : H5;
-      impl.open(url, opts.startMs || 0, opts);
+      openWithQuality(url, opts, opts.startMs || 0);
+    },
+    /* resolutions this stream offers: { list: [{h, bw}], current: height playing or 0 for Auto } */
+    qualities: function () {
+      if (impl === NATIVE) { try { return { list: JSON.parse(MdxNative.qualities()), current: capNow() }; } catch (e) { return { list: [], current: 0 }; } }
+      return { list: Q.sep ? [] : Q.list.map(function (v) { return { h: v.h, bw: v.bw }; }), current: Q.playing || 0 };
+    },
+    /* switch now (the choice itself is saved by the caller); continues from the same moment */
+    setQuality: function (cap) {
+      if (!impl) return;
+      if (impl === NATIVE) { try { MdxNative.setMaxHeight(cap); } catch (e) {} return; }
+      if (!Q.list.length || Q.sep) return;
+      var v = chooseVariant(cap), at = Q.opts.live ? 0 : impl.time();
+      Q.playing = v ? v.h : 0; Q.tok++;
+      impl.stop();
+      impl.open(v ? v.uri : Q.url, at, Q.opts);
     },
     paused: function () { return impl ? impl.paused() : true; },
     toggle: function () { if (!impl) return; if (impl.paused()) impl.play(); else impl.pause(); },
@@ -263,7 +341,7 @@ var Player = (function () {
     seek: function (ms) { if (impl) impl.seek(ms); },
     time: function () { return impl ? impl.time() : 0; },
     duration: function () { return impl ? impl.duration() : 0; },
-    stop: function () { if (impl) impl.stop(); impl = null; },
+    stop: function () { Q.tok++; if (impl) impl.stop(); impl = null; },
     tracks: function () { return impl ? impl.tracks() : { audio: [], text: [] }; },
     selectTrack: function (t, i) { if (impl) impl.selectTrack(t, i); },
     setAspect: function (m) { if (impl) impl.setAspect(m); },

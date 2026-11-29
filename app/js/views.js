@@ -1491,6 +1491,11 @@
       s.appendChild(setRow('Video previews in the banner', set.videoPreviews === false ? 'Off (pictures only)' : 'On', function () {
         Store.setSetting('videoPreviews', set.videoPreviews === false); redraw();
       }, set.videoPreviews === false ? '' : 'on'));
+      var QSTEPS = [0, 1080, 720, 480, 360], qi = Math.max(0, QSTEPS.indexOf(+(set.maxHeight || 0)));
+      s.appendChild(setRow('Video quality', QSTEPS[qi] ? T('Up to {0}', QSTEPS[qi] + 'p') : 'Auto', function () {
+        Store.setSetting('maxHeight', QSTEPS[(qi + 1) % QSTEPS.length]);
+        App.toast('Lower quality uses less internet (for videos that offer several qualities)'); redraw();
+      }));
       s.appendChild(setRow('Live TV stream type', set.liveFormat === 'm3u8' ? 'HLS (m3u8)' : 'MPEG-TS (ts)', function () {
         Store.setSetting('liveFormat', set.liveFormat === 'm3u8' ? 'ts' : 'm3u8'); App.toast('Try HLS if channels freeze or fail'); redraw();
       }));

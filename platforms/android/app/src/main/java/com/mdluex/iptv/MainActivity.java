@@ -279,6 +279,7 @@ public class MainActivity extends Activity {
                         .setPrioritizeTimeOverSizeThresholds(true).build())
                 .build();
         player.setSeekParameters(live ? SeekParameters.DEFAULT : SeekParameters.CLOSEST_SYNC);   // seeks land at once
+        applyMaxHeight();
         player.setVideoSurfaceView(surface);
         MediaItem.Builder item = new MediaItem.Builder().setUri(Uri.parse(url));
         if (url.toLowerCase().contains(".m3u8")) item.setMimeType(MimeTypes.APPLICATION_M3U8);
@@ -351,6 +352,36 @@ public class MainActivity extends Activity {
         return out.toString();
     }
 
+    /** Highest video resolution to play (0 = no limit); kept for the next videos too. */
+    private int maxHeight = 0;
+    private void applyMaxHeight() {
+        if (player == null) return;
+        androidx.media3.common.TrackSelectionParameters.Builder b = player.getTrackSelectionParameters().buildUpon();
+        if (maxHeight > 0) b.setMaxVideoSize(Integer.MAX_VALUE, maxHeight); else b.clearVideoSizeConstraints();
+        player.setTrackSelectionParameters(b.build());
+    }
+    private String qualitiesJson() {
+        JSONArray out = new JSONArray();
+        try {
+            if (player != null) {
+                java.util.TreeMap<Integer, Integer> byH = new java.util.TreeMap<>(java.util.Collections.reverseOrder());
+                for (Tracks.Group g : player.getCurrentTracks().getGroups()) {
+                    if (g.getType() != C.TRACK_TYPE_VIDEO) continue;
+                    for (int i = 0; i < g.length; i++) {
+                        if (!g.isTrackSupported(i)) continue;
+                        Format f = g.getTrackFormat(i);
+                        if (f.height <= 0) continue;
+                        Integer prev = byH.get(f.height);
+                        if (prev == null || f.bitrate > prev) byH.put(f.height, Math.max(0, f.bitrate));
+                    }
+                }
+                if (byH.size() > 1) for (java.util.Map.Entry<Integer, Integer> e : byH.entrySet())
+                    out.put(new JSONObject().put("h", e.getKey()).put("bw", e.getValue()));
+            }
+        } catch (Exception ignored) { }
+        return out.toString();
+    }
+
     private void selectTrack(String type, int index) {
         if (player == null) return;
         int ttype = "AUDIO".equals(type) ? C.TRACK_TYPE_AUDIO : C.TRACK_TYPE_TEXT;
@@ -382,6 +413,16 @@ public class MainActivity extends Activity {
             final Object lock = new Object();
             synchronized (lock) {
                 main.post(() -> { synchronized (lock) { r[0] = tracksJson(); lock.notifyAll(); } });
+                try { lock.wait(1000); } catch (InterruptedException ignored) { }
+            }
+            return r[0];
+        }
+        @JavascriptInterface public void setMaxHeight(double h) { main.post(() -> { maxHeight = (int) h; applyMaxHeight(); }); }
+        @JavascriptInterface public String qualities() {
+            final String[] r = {"[]"};
+            final Object lock = new Object();
+            synchronized (lock) {
+                main.post(() -> { synchronized (lock) { r[0] = qualitiesJson(); lock.notifyAll(); } });
                 try { lock.wait(1000); } catch (InterruptedException ignored) { }
             }
             return r[0];

@@ -89,7 +89,7 @@ var I18N = (function () {
     'Its favorites and watch history will be removed too.': 'سيتم حذف المفضلة وسجل المشاهدة الخاصين بها أيضًا.',
     'Playlist deleted': 'تم حذف القائمة', 'Playback': 'التشغيل', 'Auto-play next episode': 'تشغيل الحلقة التالية تلقائيًا',
     'Video previews in the banner': 'معاينة الفيديو في البانر', 'Off (pictures only)': 'إيقاف (صور فقط)',
-    'Live TV stream type': 'نوع بث القنوات المباشرة', 'Try HLS if channels freeze or fail': 'جرّب HLS إذا توقفت القنوات أو لم تعمل',
+    'Live TV stream type': 'نوع بث القنوات المباشرة', 'Quality': 'الجودة', 'Auto (best for your connection)': 'تلقائي (الأفضل لسرعة اتصالك)', 'Quality: {0}': 'الجودة: {0}', 'Auto': 'تلقائي', 'Video quality': 'جودة الفيديو', 'Up to {0}': 'حتى {0}', 'Lower quality uses less internet (for videos that offer several qualities)': 'الجودة الأقل تستهلك إنترنت أقل (للفيديوهات التي تتوفر بأكثر من جودة)', 'Try HLS if channels freeze or fail': 'جرّب HLS إذا توقفت القنوات أو لم تعمل',
     'Parental control': 'الرقابة الأبوية', 'Lock adult categories': 'قفل أقسام الكبار', 'Change PIN': 'تغيير الرقم السري',
     'Default is 0000': 'الافتراضي 0000', 'General': 'عام', 'Clock format': 'تنسيق الساعة', '24-hour (17:30)': '24 ساعة (17:30)',
     '12-hour (5:30 PM)': '12 ساعة (5:30 م)', 'Clear watch history': 'مسح سجل المشاهدة', 'Clear watch history?': 'مسح سجل المشاهدة؟',
