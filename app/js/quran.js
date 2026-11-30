@@ -213,6 +213,14 @@ var Quran = (function () {
       audio.addEventListener('pause', function () { Platform.keepAwake(false); if (listener && listener.state) listener.state('paused'); });
       audio.addEventListener('waiting', function () { if (listener && listener.state) listener.state('loading'); });
       audio.addEventListener('error', function () { if (listener && listener.error) listener.error(); });
+      // a jump is checked once it is done, and made again if the sound did not land there (some TVs keep an
+      // earlier jump when a new one comes while it is still running)
+      audio.addEventListener('seeked', function () {
+        if (seekWant == null) return;
+        if (Math.abs(audio.currentTime - seekWant) > 0.8 && seekTries++ < 2) { try { audio.currentTime = seekWant; } catch (e) {} return; }
+        seekWant = null;
+      });
+      audio.addEventListener('loadedmetadata', function () { if (seekWant != null) applySeek(); });
     }
     return audio;
   }
@@ -237,7 +245,21 @@ var Quran = (function () {
     Platform.keepAwake(false);
   }
   function toggle() { if (!audio) return; if (audio.paused) { var p = audio.play(); if (p && p.catch) p.catch(function () {}); } else audio.pause(); }
-  function seek(ms) { if (audio) try { audio.currentTime = ms / 1000; } catch (e) {} }
+  /* Next / previous verse pressed quickly: the highlight moves at once (the reader does that), the sound makes one
+     jump to where the presses stopped, never several overlapping ones; if the sound is still loading it jumps
+     as soon as it can. */
+  var seekWant = null, seekTries = 0, seekT = null;
+  function applySeek() {
+    if (!audio || seekWant == null || audio.readyState < 1) return;   // not ready: 'loadedmetadata' does it
+    if (audio.seeking) { clearTimeout(seekT); seekT = setTimeout(applySeek, 120); return; }   // let the running jump finish
+    try { audio.currentTime = seekWant; } catch (e) {}
+  }
+  function seek(ms) {
+    if (!audio) return;
+    seekWant = ms / 1000; seekTries = 0;
+    clearTimeout(seekT);
+    seekT = setTimeout(applySeek, 220);
+  }
   function paused() { return !audio || audio.paused; }
   function duration() { return audio && isFinite(audio.duration) ? audio.duration * 1000 : 0; }
 
