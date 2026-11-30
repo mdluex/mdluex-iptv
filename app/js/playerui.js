@@ -101,7 +101,10 @@ var PlayerUI = (function () {
       var vv = pcVideo(); if (vv) vv.muted = m;
       b.innerHTML = m ? PC_ICON.mute : PC_ICON.vol;
     });
+    var paintRange = function () { range.style.setProperty('--v', range.value + '%'); };
+    paintRange();
     range.addEventListener('input', function () {
+      paintRange();
       var val = +range.value / 100, vv = pcVideo();
       Store.setSetting('volume', val);
       if (vv) { vv.volume = val; if (val > 0 && vv.muted) { vv.muted = false; Store.setSetting('muted', false); muteB.innerHTML = PC_ICON.vol; } }
@@ -283,7 +286,7 @@ var PlayerUI = (function () {
   /* the clock at the top right of the controls; on the Windows app with the full screen button beside it */
   function clockRow() {
     var c = h('div', { class: 'clock', text: fmtClock() });
-    return Platform.name === 'pc' && window.MdxPC && MdxPC.button ? h('div', { class: 'clock-row' }, [c, MdxPC.button()]) : c;
+    return c;
   }
   function buildLiveOsd(epg) {
     osd.innerHTML = '';

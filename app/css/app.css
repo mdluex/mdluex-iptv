@@ -130,8 +130,13 @@ html.platform-pc input, html.platform-pc textarea { -webkit-user-select: text; u
 .pc-ctl .fs-btn { width: 62px; height: 62px; border-radius: 50%; }
 .pc-ctl .fs-btn svg { width: 34px; height: 34px; }
 .pc-vol { display: flex; align-items: center; margin-left: 6px; }
-.pc-range { -webkit-appearance: none; appearance: none; width: 150px; height: 6px; border-radius: 3px; background: rgba(255,255,255,.3); outline: none; cursor: pointer; accent-color: var(--accent); }
-.pc-range::-webkit-slider-thumb { -webkit-appearance: none; width: 18px; height: 18px; border-radius: 50%; background: var(--accent); border: 0; }
+.pc-range { -webkit-appearance: none; appearance: none; width: 160px; height: 10px; margin: 0 6px; border-radius: 5px; outline: none; cursor: pointer;
+  background: linear-gradient(90deg, var(--accent) 0, var(--accent) var(--v, 100%), rgba(255,255,255,.25) var(--v, 100%)); }
+.pc-range::-webkit-slider-runnable-track { height: 10px; border-radius: 5px; background: transparent; }
+.pc-range::-webkit-slider-thumb { -webkit-appearance: none; width: 22px; height: 22px; margin-top: -6px; border-radius: 50%; background: var(--accent);
+  border: 0; box-shadow: 0 0 0 5px rgba(209,21,21,.3); transition: transform .1s ease; }
+.pc-range:hover::-webkit-slider-thumb { transform: scale(1.15); }
+html.platform-pc #hintbar { display: none; }
 .pcb.pc-back { position: absolute; top: 44px; left: 36px; z-index: 2; }
 html.platform-pc .osd-top { padding-left: 120px; }
 /* Windows app: full screen button right of the clock (the top bar itself lets clicks through) */

@@ -13,7 +13,7 @@ var Platform = (function () {
   try { if (name === 'android' && MdxNative.device) device = String(MdxNative.device()); } catch (e) {}
   /* Samsung and LG remotes have red/green/yellow/blue buttons; Android TV and Fire TV remotes don't,
      so there the item actions live in an options menu (Fire TV: the ☰ button; any Android remote: hold OK). */
-  var colorKeys = name !== 'android';
+  var colorKeys = name !== 'android' && name !== 'pc';   // PC: a right click opens an item's options instead
   /* touch controls (swipe to scroll, tap, on-screen player buttons) only on Android phones and tablets:
      the Android app checks TV mode / Android TV / touchscreen itself, so TVs and TV boxes never get them. */
   var touch = (name === 'android' && device === 'mobile') || (name === 'browser' && /[?&]touch=1/.test(location.search));
@@ -40,7 +40,7 @@ var Platform = (function () {
     touch: touch,
     phone: phone,
     /* the label for the key that opens the options menu, where there are no colored buttons */
-    menuKey: device === 'firetv' ? '☰' : touch ? 'Long-press' : 'Hold OK',
+    menuKey: device === 'firetv' ? '☰' : touch ? 'Long-press' : name === 'pc' ? 'Right-click' : 'Hold OK',
     isTV: name !== 'browser',
     /* The TV's on-screen keyboard shrinks the window: TVs keep their full-HD layout. */
     keepFullHD: name !== 'browser' && name !== 'pc',   // a PC window fits the whole layout in, width and height

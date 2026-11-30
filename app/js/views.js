@@ -42,7 +42,7 @@
   function colorHint(key, cls, label) {
     return Platform.colorKeys ? { key: key, cls: cls, label: label } : { key: T(Platform.menuKey), label: 'Options' };
   }
-  function favHow() { return Platform.colorKeys ? 'Press the yellow button' : (Platform.fireTV ? 'Press ☰' : 'Hold OK'); }
+  function favHow() { return Platform.colorKeys ? 'Press the yellow button' : (Platform.fireTV ? 'Press ☰' : Platform.name === 'pc' ? 'Right-click it' : 'Hold OK'); }
 
   function card(o) {
     var c = h('div', { class: 'card ' + (o.kind || 'poster') + (o.progress != null ? ' has-prog' : ''), data: { key: o.key || '' } });

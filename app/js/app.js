@@ -585,6 +585,23 @@ var App = (function () {
      list scrolling under a resting pointer doesn't steal the focus. */
   function pointerExtras() {
     var moved = 0;
+    if (Platform.name === 'pc') {
+      // a right click on an item opens its options (what a remote does with INFO / Hold OK); a click beside a
+      // pop-up closes it
+      document.addEventListener('contextmenu', function (e) {
+        e.preventDefault();
+        var el = e.target.closest && e.target.closest('.focusable');
+        if (!el || el.tagName === 'INPUT' || !Focus.root().contains(el)) return;
+        Focus.set(el, { noScroll: true });
+        injectKey(K.INFO);
+      });
+      document.addEventListener('mousedown', function (e) {
+        if (e.button !== 0 || !e.target.classList || !e.target.classList.contains('modal-wrap')) return;
+        injectKey(K.BACK);
+      });
+      // the mouse's back button goes back
+      document.addEventListener('mouseup', function (e) { if (e.button === 3) { e.preventDefault(); injectKey(K.BACK); } });
+    }
     document.addEventListener('mousemove', function () { moved = Date.now(); }, { passive: true });
     document.addEventListener('mouseover', function (e) {
       if (Date.now() - moved > 200) return;
