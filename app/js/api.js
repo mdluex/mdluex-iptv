@@ -59,11 +59,37 @@ var Api = (function () {
     Object.keys(params || {}).forEach(function (k) { if (params[k] != null) q += '&' + k + '=' + encodeURIComponent(params[k]); });
     return this.base + '/player_api.php?' + q;
   };
+  /* Kept on the device (Cache) so the next start shows them at once; refreshed in the background once older than: */
+  var KEEP = {
+    get_live_categories: 3 * 3600e3, get_vod_categories: 3 * 3600e3, get_series_categories: 3 * 3600e3,
+    get_live_streams: 3 * 3600e3, get_vod_streams: 3 * 3600e3, get_series: 3 * 3600e3,
+    get_vod_info: 3 * 86400e3, get_series_info: 12 * 3600e3
+  };
+  Xtream.prototype.diskKey = function (params) {
+    return 'x:' + (this.pl.id || '') + ':' + this.base + ':' + this.pl.username + ':' + JSON.stringify(params || {});
+  };
   Xtream.prototype.call = function (params, opts) {
     opts = opts || {};
     var self = this, key = JSON.stringify(params || {}), ttl = opts.ttl == null ? 60 * 60 * 1000 : opts.ttl;
     var c = this.cache[key];
     if (c && Date.now() - c.t < ttl) return Promise.resolve(c.v);
+    var keep = !opts.net && params && KEEP[params.action];
+    if (keep && typeof Cache !== 'undefined') {
+      var dk = self.diskKey(params);
+      return Cache.getData(dk).then(function (d) {
+        if (!d) return self.call(params, Object.assign({}, opts, { net: true }));
+        self.cache[key] = { t: Date.now(), v: d.v };
+        // old: get a fresh copy quietly (shown the next time this list or page opens)
+        self._refreshing = self._refreshing || {};
+        if (Date.now() - d.t > keep && !self._refreshing[dk]) {
+          self._refreshing[dk] = true;
+          setTimeout(function () {
+            self.call(params, Object.assign({}, opts, { net: true, retries: 1 })).then(function () { delete self._refreshing[dk]; }, function () { delete self._refreshing[dk]; });
+          }, 4000);
+        }
+        return d.v;
+      });
+    }
     var retries = opts.retries == null ? 3 : opts.retries, timeout = opts.timeout || 15000;
     // a whole catalog (no category) can be many MB: give it time instead of aborting and starting over
     if (params && /^get_(vod_streams|series|live_streams)$/.test(params.action) && params.category_id == null) { timeout = Math.max(timeout, 90000); retries = Math.min(retries, 1); }
@@ -75,7 +101,11 @@ var Api = (function () {
         throw e;
       });
     }
-    return run().then(function (v) { if (ttl > 0) self.cache[key] = { t: Date.now(), v: v }; return v; }, function (e) {
+    return run().then(function (v) {
+      if (ttl > 0) self.cache[key] = { t: Date.now(), v: v };
+      if (params && KEEP[params.action] && typeof Cache !== 'undefined') Cache.setData(self.diskKey(params), v);
+      return v;
+    }, function (e) {
       // the connection dropped, but this list was loaded before: keep showing it instead of an error
       if (c && transient(e)) return c.v;
       throw e;

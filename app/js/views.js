@@ -49,8 +49,10 @@
     var showsCaption = o.kind !== 'poster' || o.caption;
     c.appendChild(h('div', { class: 'ph', style: { background: grad(o.title) }, dir: 'auto' }, [placeholder(o.title), showsCaption ? null : h('span', { class: 'pht', text: o.title || '' })]));
     if (o.img) {
-      var im = h('img', { src: o.img, loading: 'lazy', alt: '' });
+      var im = h('img', { alt: '' });
       im.onerror = function () { im.remove(); };
+      // the poster from the device's own store when it was seen before (Cache), else downloaded once and kept
+      Cache.image(o.img, function (src, release) { if (release) im.onload = release; im.src = src; });
       c.appendChild(im);
     }
     if (showsCaption) c.appendChild(h('div', { class: 'cap', dir: 'auto' }, [o.title || '', o.sub ? h('small', { text: o.sub }) : null]));
@@ -933,10 +935,18 @@
             var thumb = h('div', { class: 'thumb fallback', style: { backgroundImage: art ? 'url("' + art + '")' : grad(item.name) } });
             thumb.appendChild(h('div', { class: 'ep-badge', text: T('E{0}', e.episode_num || '') }));
             if (ei.movie_image) {
-              var eimg = h('img', { src: ei.movie_image, alt: '', loading: 'lazy' });
-              eimg.onload = function () { if (this.naturalWidth > 60) this.parentNode.classList.remove('fallback'); else this.remove(); };
+              var eimg = h('img', { alt: '' });
               eimg.onerror = function () { this.remove(); };
               thumb.appendChild(eimg);
+              (function (eimg) {
+                Cache.image(ei.movie_image, function (src, release) {
+                  eimg.onload = function () {
+                    if (release) release();
+                    if (this.naturalWidth > 60) { if (this.parentNode) this.parentNode.classList.remove('fallback'); } else this.remove();
+                  };
+                  eimg.src = src;
+                });
+              })(eimg);
             }
             if (Store.inProgress(p)) thumb.appendChild(h('div', { class: 'prog' }, [h('i', { style: { width: (p.pos / p.dur * 100) + '%' } })]));
             var body = h('div', { class: 'body' }, [
@@ -1466,6 +1476,15 @@
         else if (d.error) s.appendChild(h('div', { class: 'note bad', text: d.error }));
         if (d.full) s.appendChild(h('div', { class: 'note warn', text: T('All your connections are in use. If streams fail, close the app on your other devices.') }));
         s.appendChild(setRow('Refresh account info', '', function () { App.refreshAccount().then(redraw); }));
+        // lists and details are kept on the device and refreshed by themselves; this gets everything new right now
+        s.appendChild(setRow('Reload lists and details', '', function () {
+          var a = App.api;
+          Cache.clearData('x:' + (active.id || '') + ':').then(function () {
+            if (a && a.cache) a.cache = {};
+            App.toast('Lists will load fresh from the server');
+            App.go('home', {}, { reset: true });
+          });
+        }));
       }
 
       s.appendChild(h('h2', { text: T('Playlists') }));
@@ -1478,6 +1497,7 @@
             if (it.a === 'del') App.confirm(T('Delete "{0}"?', pl.name), 'Its favorites and watch history will be removed too.', 'Delete').then(function (ok) {
               if (!ok) return;
               Store.removePlaylist(pl.id);
+              Cache.clearData('x:' + pl.id + ':');
               var next = Store.active();
               if (next) App.usePlaylist(next); else { App.toast('Playlist deleted'); location.reload(); return; }
               redraw();
