@@ -25,6 +25,8 @@ web admin panel in the Mdluex style. It speaks the standard **Xtream Codes API**
 - **Live TV** – channels from TS or HLS sources, M3U import (keeps groups, logos, tvg-id), HLS→TS remux
   with ffmpeg when needed.
 - **TV guide** – XMLTV sources (`.xml` / `.xml.gz`), refreshed every 12 hours.
+- **Stalker (MAG) portals** – bring a provider's Stalker portal (portal address + MAC address) to your TVs:
+  its channels, movies and series appear next to your own (see *Stalker portal* below).
 - **Standard outputs** – `player_api.php` (all common actions), `get.php` (M3U Plus), `xmltv.php`,
   `/live|movie|series/user/pass/id.ext` with seeking (HTTP Range).
 - **Admin panel** – dashboard, accounts, watching now, live TV, movies & series poster grids with
@@ -71,6 +73,25 @@ your router or put the server behind a reverse proxy with HTTPS.
   `mdluex-server.exe` once with *Run as administrator*. Another security program (antivirus) may need its own rule.
 - Easiest of all: in the TV app use **Add playlist → Find my server**.
 - The TV and the PC must be on the same network (not a guest Wi-Fi that keeps devices apart).
+
+## Stalker portal
+TV apps cannot sign in to a Stalker (MAG) portal themselves (the portal identifies the box by a MAC address sent
+in a cookie, which web-based TV apps are not allowed to send). The server does it for them:
+
+1. Admin panel → **Stalker portals** → **Add portal**.
+2. Enter the portal address exactly as the provider gave it for a MAG box (e.g. `http://portal.example.com:8080/c/`
+   or `http://portal.example.com/stalker_portal/c/`) and the MAC address registered with the provider
+   (e.g. `00:1A:79:12:34:56`).
+3. The server signs in as a MAG box and imports the live channels, movies and series in the background (big
+   portals take a few minutes; progress shows on the page). It syncs again every 12 hours, or press **Sync now**.
+   Series episodes are loaded when a viewer first opens the series.
+4. The TV connects to **this server** as usual (Find my server, or its address plus an account from *Accounts*) and
+   sees the portal's content in its categories. Each play asks the portal for a fresh link and the server relays
+   the stream, so connection limits and *Watching now* work as for your own channels.
+
+Notes: portal content always streams from this main server (not from edge servers) and cannot be recorded for
+catch-up. A re-sync updates and removes only that portal's items; deleting the portal removes everything imported
+from it. Most providers allow one stream at a time per MAC address. Use only portals you are subscribed to.
 
 ## FFmpeg (included)
 The Windows download includes `ffmpeg.exe` (FFmpeg 9.1 "essentials" build by gyan.dev), used for pictures from the

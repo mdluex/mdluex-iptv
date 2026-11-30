@@ -75,10 +75,20 @@ pub type ByteStream = Pin<Box<dyn Stream<Item = Result<Bytes, std::io::Error>> +
 
 /// Open a live source: direct HTTP relay when possible, otherwise ffmpeg (HLS sources or a transcoding profile).
 pub async fn open_live(http: &reqwest::Client, src: &str, profile: Option<&Profile>) -> Result<ByteStream, String> {
+    open_live_as(http, src, profile, None).await
+}
+
+/// Same as open_live, presenting a given User-Agent to the source (Stalker portals only serve their MAG boxes).
+/// With a User-Agent the error text leaves out the URL: portal links carry the MAC address and a play token.
+pub async fn open_live_as(http: &reqwest::Client, src: &str, profile: Option<&Profile>, ua: Option<&str>) -> Result<ByteStream, String> {
     let is_hls = src.to_lowercase().contains(".m3u8");
     if profile.is_some() || is_hls || !src.starts_with("http") {
+        let mut args = ffmpeg_args(src, profile);
+        if let (Some(ua), Some(i)) = (ua, args.iter().position(|a| a == "-i")) {
+            args.splice(i..i, ["-user_agent".to_string(), ua.to_string()]);
+        }
         let mut child = tokio::process::Command::new(crate::thumbs::tool("ffmpeg"))
-            .args(ffmpeg_args(src, profile))
+            .args(args)
             .stdout(std::process::Stdio::piped())
             .stderr(std::process::Stdio::null())
             .kill_on_drop(true)
@@ -91,7 +101,11 @@ pub async fn open_live(http: &reqwest::Client, src: &str, profile: Option<&Profi
         });
         return Ok(Box::pin(s));
     }
-    let resp = http.get(src).send().await.map_err(|e| format!("Source unreachable: {e}"))?;
+    let mut req = http.get(src);
+    if let Some(ua) = ua {
+        req = req.header(reqwest::header::USER_AGENT, ua);
+    }
+    let resp = req.send().await.map_err(|e| format!("Source unreachable: {}", if ua.is_some() { e.without_url() } else { e }))?;
     if !resp.status().is_success() {
         return Err(format!("Source answered {}", resp.status()));
     }

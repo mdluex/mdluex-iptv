@@ -91,7 +91,32 @@ const MIGRATIONS: &[&str] = &[
     "ALTER TABLE live_streams ADD COLUMN profile_id INTEGER",
     "ALTER TABLE live_streams ADD COLUMN archive INTEGER NOT NULL DEFAULT 0",
     "ALTER TABLE live_streams ADD COLUMN archive_days INTEGER NOT NULL DEFAULT 3",
+    // Stalker portals: imported rows remember their portal (NULL = the admin's own content) and the portal's
+    // own id ("ref") so a re-sync updates the same rows (ids stay stable for apps' favourites) and removes only its own
+    "ALTER TABLE categories ADD COLUMN portal_id INTEGER",
+    "ALTER TABLE categories ADD COLUMN portal_ref TEXT NOT NULL DEFAULT ''",
+    "ALTER TABLE live_streams ADD COLUMN portal_id INTEGER",
+    "ALTER TABLE live_streams ADD COLUMN portal_ref TEXT NOT NULL DEFAULT ''",
+    "ALTER TABLE live_streams ADD COLUMN portal_cmd TEXT NOT NULL DEFAULT ''",
+    "ALTER TABLE movies ADD COLUMN portal_id INTEGER",
+    "ALTER TABLE movies ADD COLUMN portal_cmd TEXT NOT NULL DEFAULT ''",
+    "ALTER TABLE series ADD COLUMN portal_id INTEGER",
+    "ALTER TABLE series ADD COLUMN portal_ref TEXT NOT NULL DEFAULT ''",
+    "ALTER TABLE series ADD COLUMN portal_loaded INTEGER NOT NULL DEFAULT 0",
+    "ALTER TABLE episodes ADD COLUMN portal_cmd TEXT NOT NULL DEFAULT ''",
+    "ALTER TABLE episodes ADD COLUMN portal_part TEXT NOT NULL DEFAULT ''",
 ];
+
+/// Version 3: Stalker (MAG) portals. Runs after the migrations (the indexes use their columns).
+const SCHEMA_V3: &str = r#"
+CREATE TABLE IF NOT EXISTS stalker_portals (
+  id INTEGER PRIMARY KEY, name TEXT NOT NULL, url TEXT NOT NULL, mac TEXT NOT NULL, enabled INTEGER NOT NULL DEFAULT 1,
+  last_sync INTEGER, status TEXT NOT NULL DEFAULT '', error TEXT NOT NULL DEFAULT '');
+CREATE INDEX IF NOT EXISTS idx_live_portal ON live_streams(portal_id, portal_ref);
+CREATE INDEX IF NOT EXISTS idx_cat_portal ON categories(portal_id, kind, portal_ref);
+CREATE INDEX IF NOT EXISTS idx_movie_portal ON movies(portal_id);
+CREATE INDEX IF NOT EXISTS idx_series_portal ON series(portal_id);
+"#;
 
 pub fn open(path: &std::path::Path) -> rusqlite::Result<Db> {
     let c = Connection::open(path)?;
@@ -100,6 +125,7 @@ pub fn open(path: &std::path::Path) -> rusqlite::Result<Db> {
     for m in MIGRATIONS {
         let _ = c.execute(m, []); // "duplicate column" when already applied
     }
+    c.execute_batch(SCHEMA_V3)?;
     Ok(Arc::new(Mutex::new(c)))
 }
 
@@ -123,10 +149,11 @@ pub fn set_setting(c: &Connection, key: &str, value: &str) -> rusqlite::Result<(
     Ok(())
 }
 
-/// Find or create a category by name for a kind (live / movie / series).
+/// Find or create a category by name for a kind (live / movie / series). Portal categories are never reused
+/// (a re-sync may delete them).
 pub fn category_id(c: &Connection, kind: &str, name: &str) -> rusqlite::Result<i64> {
     if let Some(id) = c
-        .query_row("SELECT id FROM categories WHERE kind=?1 AND name=?2", params![kind, name], |r| r.get(0))
+        .query_row("SELECT id FROM categories WHERE kind=?1 AND name=?2 AND portal_id IS NULL", params![kind, name], |r| r.get(0))
         .optional()?
     {
         return Ok(id);

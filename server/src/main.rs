@@ -8,6 +8,7 @@ mod discover;
 mod transcode;
 mod epg;
 mod scan;
+mod stalker;
 mod stream;
 mod thumbs;
 mod xtream;
@@ -25,6 +26,7 @@ pub struct AppState {
     pub port: u16,
     pub recorders: parking_lot::Mutex<std::collections::HashMap<i64, archive::Rec>>,
     pub rec_status: parking_lot::Mutex<std::collections::HashMap<i64, String>>,
+    pub stalker: stalker::Hub,
 }
 pub type State = Arc<AppState>;
 
@@ -68,11 +70,13 @@ async fn main() {
         port,
         recorders: Default::default(),
         rec_status: Default::default(),
+        stalker: Default::default(),
     });
     stream::spawn_cleanup(state.clone());
     discover::spawn(state.clone());
     archive::spawn_supervisor(state.clone());
     epg::spawn_daily_import(state.clone());
+    stalker::spawn_auto(state.clone());
 
     // Xtream Codes compatible endpoints (what IPTV apps talk to); open to web-based players too
     let xtream_routes = Router::new()

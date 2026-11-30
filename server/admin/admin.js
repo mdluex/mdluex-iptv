@@ -56,10 +56,11 @@ ICON.reseller = '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M12 12a4 
 ICON.pkg = '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M20 6h-3V4a2 2 0 0 0-2-2H9a2 2 0 0 0-2 2v2H4a2 2 0 0 0-2 2v11a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2zM9 4h6v2H9zm11 15H4v-5h16zm0-7H4V8h16z"/></svg>';
 ICON.srv = '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M4 3h16a1 1 0 0 1 1 1v6a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1zm0 10h16a1 1 0 0 1 1 1v6a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1v-6a1 1 0 0 1 1-1zm3-6.5a1.5 1.5 0 1 0 0 3 1.5 1.5 0 0 0 0-3zm0 10a1.5 1.5 0 1 0 0 3 1.5 1.5 0 0 0 0-3z"/></svg>';
 ICON.tune = '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M3 17v2h6v-2zM3 5v2h10V5zm10 16v-2h8v-2h-8v-2h-2v6zM7 9v2H3v2h4v2h2V9zm14 4v-2H11v2zm-6-4h2V7h4V5h-4V3h-2z"/></svg>';
+ICON.portal = '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M21 7h-7.6l3.3-3.3-.7-.7L12 7 8 3l-.7.7L10.6 7H3a2 2 0 0 0-2 2v10a2 2 0 0 0 2 2h18a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2zm0 12H3V9h18zM5 11v6h10v-6zm13 0a1 1 0 1 0 0 2 1 1 0 0 0 0-2zm0 3a1 1 0 1 0 0 2 1 1 0 0 0 0-2z"/></svg>';
 var PAGES = [
   ['dashboard', 'Dashboard', 'dash'], ['lines', 'Accounts', 'users'], ['connections', 'Watching now', 'conn'],
   ['live', 'Live TV', 'live'], ['movies', 'Movies', 'movie'], ['series', 'Series', 'series'], ['categories', 'Categories', 'cats'],
-  ['library', 'Media folders', 'folder'], ['epg', 'TV guide', 'epg'],
+  ['library', 'Media folders', 'folder'], ['stalker', 'Stalker portals', 'portal'], ['epg', 'TV guide', 'epg'],
   ['resellers', 'Resellers', 'reseller'], ['packages', 'Packages', 'pkg'], ['credits', 'Credit history', 'coin'],
   ['servers', 'Servers', 'srv'], ['profiles', 'Transcoding', 'tune'], ['settings', 'Settings', 'settings']
 ];
@@ -555,6 +556,50 @@ function folderPicker() {
     api('POST', '/api/library', { path: d.path, kind: d.kind, category_id: d.category_id }).then(function () { closeModal(); toast('Folder added - press Scan now'); route(); }).catch(fail);
   }, 'primary')], true);
 }
+
+/* stalker (MAG) portals */
+function portalForm(p) {
+  p = p || {};
+  var body = h('div', {}, [field('Name', inp('name', p.name, { placeholder: 'e.g. My provider' })),
+    field('Portal address (as given for a MAG box)', inp('url', p.url, { placeholder: 'http://portal.example.com:8080/c/' })),
+    field('MAC address registered with the provider', inp('mac', p.mac, { placeholder: '00:1A:79:12:34:56' })),
+    h('div', { class: 'note', text: 'The server signs in as a MAG box and imports the live channels, movies and series. TVs then connect to this server as usual.' })]);
+  modal(p.id ? 'Edit portal' : 'Add Stalker portal', body, [btn('Cancel', closeModal, 'ghost'), btn(p.id ? 'Save' : 'Add', function () {
+    var d = formData(body);
+    (p.id ? api('PUT', '/api/stalker/' + p.id, d) : api('POST', '/api/stalker', d)).then(function () { closeModal(); toast(p.id ? 'Saved - press Sync now to import with the new details' : 'Portal added - importing…'); route(); }).catch(fail);
+  }, 'primary')]);
+}
+VIEWS.stalker = function (main) {
+  main.appendChild(top('Stalker portals', [btn('Add portal', function () { portalForm(); }, 'primary', 'plus')]));
+  main.appendChild(h('p', { class: 'note', style: 'margin:-10px 0 16px', text: 'Bring a provider\'s Stalker (MAG) portal to your TVs: the server signs in with the portal address and MAC address, imports its content and relays every stream. Portals sync every 12 hours; series episodes load when a viewer opens the series. Disabled portals are hidden from viewers.' }));
+  var box = h('div'); main.appendChild(box);
+  function load() {
+    api('GET', '/api/stalker').then(function (list) {
+      box.innerHTML = '';
+      if (!list.length) { box.appendChild(h('div', { class: 'empty', text: 'No portals yet. Add one with its portal address and MAC address.' })); clearInterval(pollTimer); return; }
+      var t = h('table', {}, [h('tr', {}, ['Portal', 'Content', 'Last sync', 'Result', ''].map(function (x) { return h('th', { text: x }); }))]);
+      var busy = false;
+      list.forEach(function (p) {
+        if (p.syncing) busy = true;
+        var result = p.syncing ? h('div', {}, [h('span', { class: 'badge warn', text: 'Syncing' }), h('div', { class: 'sub', text: p.syncing }), h('div', { class: 'progress' }, [h('i')])])
+          : h('div', {}, [p.status ? h('div', { text: p.status }) : null, p.error ? h('div', { class: 'note bad', style: 'margin-top:2px', text: p.error }) : null, !p.status && !p.error ? h('span', { class: 'sub', text: '—' }) : null]);
+        t.appendChild(h('tr', {}, [h('td', {}, [h('b', { text: p.name }), p.enabled ? null : h('span', { class: 'badge muted', text: 'Disabled', style: 'margin-left:6px' }),
+            h('div', { class: 'sub mono', text: p.url }), h('div', { class: 'sub mono', text: 'MAC ' + p.mac })]),
+          h('td', { text: p.live + ' channels · ' + p.movies + ' movies · ' + p.series + ' series' }),
+          h('td', { text: p.last_sync ? new Date(p.last_sync * 1000).toLocaleString() : '—' }),
+          h('td', {}, [result]),
+          h('td', { class: 'actions' }, [btn('Sync now', function () { api('POST', '/api/stalker/' + p.id + '/sync').then(function (r) { toast(r.started ? 'Sync started' : 'Already syncing'); load(); restart(); }).catch(fail); }, 'small ghost'),
+            btn('Edit', function () { portalForm(p); }, 'small'),
+            btn(p.enabled ? 'Disable' : 'Enable', function () { api('PUT', '/api/stalker/' + p.id, { enabled: p.enabled ? 0 : 1 }).then(load).catch(fail); }, 'small'),
+            btn('Delete', function () { confirmDo('Remove portal "' + p.name + '" and all channels, movies and series imported from it?', function () { api('DELETE', '/api/stalker/' + p.id).then(route).catch(fail); }); }, 'small danger')])]));
+      });
+      box.appendChild(t);
+      if (!busy) clearInterval(pollTimer);
+    }).catch(fail);
+  }
+  function restart() { clearInterval(pollTimer); pollTimer = setInterval(load, 2000); }
+  load(); restart();
+};
 
 /* tv guide */
 VIEWS.epg = function (main) {

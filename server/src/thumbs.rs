@@ -54,8 +54,8 @@ pub async fn fill(st: &State) -> usize {
     if !has_ffmpeg() { return 0; }
     let dir = st.data_dir.join("thumbs");
     if std::fs::create_dir_all(&dir).is_err() { return 0; }
-    let movies: Vec<(i64, String)> = list(st, "SELECT id,path FROM movies WHERE poster='' ORDER BY added DESC");
-    let episodes: Vec<(i64, String)> = list(st, "SELECT id,path FROM episodes WHERE still='' ORDER BY added DESC");
+    let movies: Vec<(i64, String)> = list(st, "SELECT id,path FROM movies WHERE poster='' AND portal_id IS NULL ORDER BY added DESC");
+    let episodes: Vec<(i64, String)> = list(st, "SELECT id,path FROM episodes WHERE still='' AND path NOT LIKE 'stalker:%' ORDER BY added DESC");
     let total = movies.len() + episodes.len();
     let mut made = 0;
     for (i, (id, path)) in movies.iter().enumerate() {

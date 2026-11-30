@@ -262,20 +262,37 @@ pub async fn live(
 ) -> Response {
     let Some(line) = xtream::auth(&st, &u, &p).filter(|l| l.active()) else { return deny("Invalid or expired account") };
     let (id, ext) = split_file(&file);
-    let row: Option<(String, String, Option<i64>)> = st
+    let row: Option<(String, String, Option<i64>, Option<i64>, String)> = st
         .db
         .lock()
-        .query_row("SELECT name, source_url, profile_id FROM live_streams WHERE id=?1 AND enabled=1", [id], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)))
+        .query_row(
+            "SELECT name, source_url, profile_id, portal_id, portal_cmd FROM live_streams WHERE id=?1 AND enabled=1",
+            [id],
+            |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?, r.get(4)?)),
+        )
         .optional()
         .ok()
         .flatten();
-    let Some((name, src, profile_id)) = row else { return (StatusCode::NOT_FOUND, "Channel not found").into_response() };
+    let Some((name, src, profile_id, portal_id, portal_cmd)) = row else { return (StatusCode::NOT_FOUND, "Channel not found").into_response() };
     let guard = match acquire(&st, &line, &addr.ip().to_string(), &ua(&headers), "live", id, &name) {
         Ok(g) => g,
         Err(r) => return r,
     };
-    let src_is_hls = src.to_lowercase().contains(".m3u8");
     let profile = crate::transcode::load(&st, profile_id);
+
+    // Stalker portal channel: ask for a fresh link and relay it here as a MAG box (never redirect or hand it to
+    // an edge: the TV and edges cannot present the box's identity, and the link carries the MAC address)
+    if let Some(pid) = portal_id {
+        let url = match crate::stalker::resolve(&st, pid, "itv", &portal_cmd, "").await {
+            Ok(u) => u,
+            Err(e) => return (StatusCode::BAD_GATEWAY, format!("Portal: {e}")).into_response(),
+        };
+        return match crate::transcode::open_live_as(&st.http, &url, profile.as_ref(), Some(crate::stalker::MAG_UA)).await {
+            Ok(s) => Response::builder().header(header::CONTENT_TYPE, "video/mp2t").body(guarded(s, guard)).unwrap(),
+            Err(e) => (StatusCode::BAD_GATEWAY, e).into_response(),
+        };
+    }
+    let src_is_hls = src.to_lowercase().contains(".m3u8");
 
     // app asked for HLS, the source is HLS and no transcoding is needed: hand the player the source playlist
     if ext == "m3u8" && src_is_hls && profile.is_none() {
@@ -322,20 +339,66 @@ async fn serve_file(st: State, line: xtream::Line, ip: String, kind: &str, id: i
     }
 }
 
+/// Portal movie / episode: a fresh link from the portal, relayed with the box's User-Agent. The player's Range
+/// header is passed through so seeking works when the portal's server supports it.
+async fn serve_portal(st: State, line: xtream::Line, ip: String, kind: &str, id: i64, title: String, portal: (i64, String, String), req: Request) -> Response {
+    let (pid, cmd, part) = portal;
+    let guard = match acquire(&st, &line, &ip, &ua(req.headers()), kind, id, &title) {
+        Ok(g) => g,
+        Err(r) => return r,
+    };
+    let url = match crate::stalker::resolve(&st, pid, "vod", &cmd, &part).await {
+        Ok(u) if u.starts_with("http") => u,
+        Ok(_) => return (StatusCode::BAD_GATEWAY, "Portal: this link type cannot be relayed").into_response(),
+        Err(e) => return (StatusCode::BAD_GATEWAY, format!("Portal: {e}")).into_response(),
+    };
+    let mut up = st.http.get(&url).header(reqwest::header::USER_AGENT, crate::stalker::MAG_UA);
+    if let Some(r) = req.headers().get(header::RANGE) {
+        up = up.header(reqwest::header::RANGE, r.as_bytes());
+    }
+    // without the URL in the message: it carries the portal's MAC address and play token
+    let resp = match up.send().await {
+        Ok(r) => r,
+        Err(e) => return (StatusCode::BAD_GATEWAY, format!("Portal stream unreachable: {}", e.without_url())).into_response(),
+    };
+    let status = StatusCode::from_u16(resp.status().as_u16()).unwrap_or(StatusCode::BAD_GATEWAY);
+    if status.is_client_error() || status.is_server_error() {
+        return (status, "The portal refused this title").into_response();
+    }
+    let mut out = HeaderMap::new();
+    for k in [header::CONTENT_TYPE, header::CONTENT_LENGTH, header::CONTENT_RANGE, header::ACCEPT_RANGES] {
+        if let Some(v) = resp.headers().get(k.as_str()).and_then(|v| header::HeaderValue::from_bytes(v.as_bytes()).ok()) {
+            out.insert(k, v);
+        }
+    }
+    // portals often say text/html or octet-stream for video: players want a video type
+    let ct = out.get(header::CONTENT_TYPE).and_then(|v| v.to_str().ok()).unwrap_or("").to_lowercase();
+    if !ct.starts_with("video/") && !ct.contains("mpegurl") {
+        let path = url.split(['?', '#']).next().unwrap_or("");
+        let mime = mime_guess::from_path(path).first().filter(|m| m.type_() == "video").map(|m| m.to_string()).unwrap_or_else(|| "video/mp4".into());
+        out.insert(header::CONTENT_TYPE, mime.parse().unwrap());
+    }
+    let mut r = Response::new(guarded(resp.bytes_stream(), guard));
+    *r.status_mut() = status;
+    *r.headers_mut() = out;
+    r
+}
+
 pub async fn movie(
     S(st): S<State>, ConnectInfo(addr): ConnectInfo<SocketAddr>, Path((u, p, file)): Path<(String, String, String)>, req: Request,
 ) -> Response {
     let Some(line) = xtream::auth(&st, &u, &p).filter(|l| l.active()) else { return deny("Invalid or expired account") };
     let (id, _) = split_file(&file);
-    let row: Option<(String, String)> = st
+    let row: Option<(String, String, Option<i64>, String)> = st
         .db
         .lock()
-        .query_row("SELECT title, path FROM movies WHERE id=?1 AND enabled=1", [id], |r| Ok((r.get(0)?, r.get(1)?)))
+        .query_row("SELECT title, path, portal_id, portal_cmd FROM movies WHERE id=?1 AND enabled=1", [id], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?)))
         .optional()
         .ok()
         .flatten();
     match row {
-        Some((title, path)) => serve_file(st.clone(), line, addr.ip().to_string(), "movie", id, title, path, req).await,
+        Some((title, _, Some(pid), cmd)) => serve_portal(st.clone(), line, addr.ip().to_string(), "movie", id, title, (pid, cmd, String::new()), req).await,
+        Some((title, path, None, _)) => serve_file(st.clone(), line, addr.ip().to_string(), "movie", id, title, path, req).await,
         None => (StatusCode::NOT_FOUND, "Movie not found").into_response(),
     }
 }
@@ -345,19 +408,21 @@ pub async fn episode(
 ) -> Response {
     let Some(line) = xtream::auth(&st, &u, &p).filter(|l| l.active()) else { return deny("Invalid or expired account") };
     let (id, _) = split_file(&file);
-    let row: Option<(String, String)> = st
+    let row: Option<(String, String, Option<i64>, String, String)> = st
         .db
         .lock()
         .query_row(
-            "SELECT s.title || ' S' || e.season || 'E' || e.episode, e.path FROM episodes e JOIN series s ON s.id=e.series_id WHERE e.id=?1",
+            "SELECT s.title || ' S' || e.season || 'E' || e.episode, e.path, s.portal_id, e.portal_cmd, e.portal_part
+             FROM episodes e JOIN series s ON s.id=e.series_id WHERE e.id=?1",
             [id],
-            |r| Ok((r.get(0)?, r.get(1)?)),
+            |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?, r.get(4)?)),
         )
         .optional()
         .ok()
         .flatten();
     match row {
-        Some((title, path)) => serve_file(st.clone(), line, addr.ip().to_string(), "episode", id, title, path, req).await,
+        Some((title, _, Some(pid), cmd, part)) => serve_portal(st.clone(), line, addr.ip().to_string(), "episode", id, title, (pid, cmd, part), req).await,
+        Some((title, path, None, _, _)) => serve_file(st.clone(), line, addr.ip().to_string(), "episode", id, title, path, req).await,
         None => (StatusCode::NOT_FOUND, "Episode not found").into_response(),
     }
 }

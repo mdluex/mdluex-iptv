@@ -316,7 +316,11 @@ pub async fn player_api(S(st): S<State>, h: HeaderMap, Query(q): Query<HashMap<S
         "get_vod_streams" => vod_streams(&st, cat_filter(&q), &base),
         "get_series" => series_list(&st, cat_filter(&q), &base),
         "get_vod_info" => vod_info(&st, id("vod_id"), &base),
-        "get_series_info" => series_info(&st, if id("series_id") >= 0 { id("series_id") } else { id("series") }, &base),
+        "get_series_info" => {
+            let sid = if id("series_id") >= 0 { id("series_id") } else { id("series") };
+            crate::stalker::ensure_episodes(&st, sid).await; // portal series: episodes are fetched on first open
+            series_info(&st, sid, &base)
+        }
         "get_short_epg" => short_epg(&st, id("stream_id"), q.get("limit").and_then(|v| v.parse().ok()).unwrap_or(4), false),
         "get_simple_data_table" => short_epg(&st, id("stream_id"), 200, true),
         _ => json!([]),

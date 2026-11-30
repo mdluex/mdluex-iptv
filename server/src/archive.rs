@@ -82,7 +82,7 @@ pub fn spawn_supervisor(st: State) {
         loop {
             let wanted: Vec<(i64, String, i64)> = {
                 let c = st.db.lock();
-                let mut q = c.prepare("SELECT id, source_url, archive_days FROM live_streams WHERE archive=1 AND enabled=1").unwrap();
+                let mut q = c.prepare("SELECT id, source_url, archive_days FROM live_streams WHERE archive=1 AND enabled=1 AND portal_id IS NULL").unwrap();
                 q.query_map([], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?))).unwrap().flatten().collect()
             };
             {

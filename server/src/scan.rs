@@ -119,7 +119,7 @@ fn scan_folders(st: &State) {
     let mut removed = 0;
     for table in ["movies", "episodes"] {
         let gone: Vec<i64> = c
-            .prepare(&format!("SELECT id,path FROM {table}"))
+            .prepare(&format!("SELECT id,path FROM {table} WHERE path NOT LIKE 'stalker:%'")) // portal items are not files
             .unwrap()
             .query_map([], |r| Ok((r.get::<_, i64>(0)?, r.get::<_, String>(1)?)))
             .unwrap()
@@ -132,7 +132,7 @@ fn scan_folders(st: &State) {
             removed += 1;
         }
     }
-    let _ = c.execute("DELETE FROM series WHERE id NOT IN (SELECT DISTINCT series_id FROM episodes)", []);
+    let _ = c.execute("DELETE FROM series WHERE portal_id IS NULL AND id NOT IN (SELECT DISTINCT series_id FROM episodes)", []);
     st.scan.lock().removed = removed;
 }
 
