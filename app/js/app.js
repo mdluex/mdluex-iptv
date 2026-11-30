@@ -100,7 +100,8 @@ var App = (function () {
       var iw = window.innerWidth, ih = window.innerHeight, ps2 = ih / 1080, PW = iw / ps2;
       if (PW < 1600) { PW = 1600; ps2 = iw / 1600; }
       st.style.width = Math.round(PW) + 'px'; st.style.height = Math.round(ih / ps2) + 'px';
-      st.style.transform = 'scale(' + ps2 + ')'; st.style.left = '0px'; st.style.top = '0px';
+      // real zoom, not a scale effect: a scaled layer can show a thin seam line across the video
+      st.style.transform = 'none'; st.style.zoom = ps2; st.style.left = '0px'; st.style.top = '0px';
       return;
     }
     // LG / Android: scale the full-HD layout to the window width only (an on-screen keyboard must not shrink it)
