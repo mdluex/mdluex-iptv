@@ -10,6 +10,82 @@ var Player = (function () {
     return uhd;
   }
 
+  /* ---------- Track names for MKV movies ----------
+     The TV's player reports no language or name for the tracks of most MKV files (Android reads them itself).
+     So read the file's track list from its first bytes once, before playback starts, and name the tracks from it. */
+  var mkvInfo = {};
+  /* the same movie on the same server, without the login in the address */
+  function mkvKey(url) { var m = /^[a-z]+:\/\/([^\/?#]+)[^?#]*\/([^\/?#]+)$/i.exec(String(url).split('?')[0]); return m ? m[1] + '/' + m[2] : String(url).slice(-60); }   // url -> { audio: [{lang, name}], text: [...], textOnly: [...] } (or {} when unknown)
+  function readMkvTracks(url, done) {
+    var x = new XMLHttpRequest(), fin = false, LIMIT = 393216;
+    function end() {
+      if (fin) return; fin = true; clearTimeout(to);
+      var t = ''; try { t = x.responseText || ''; } catch (e) {}
+      try { x.abort(); } catch (e) {}
+      var r = {}; try { r = parseMkv(t) || {}; } catch (e) {}
+      done(r);
+    }
+    var to = setTimeout(end, 2500);
+    try {
+      x.open('GET', url, true);
+      x.overrideMimeType('text/plain; charset=x-user-defined');   // raw bytes, readable while still arriving
+      try { x.setRequestHeader('Range', 'bytes=0-' + (LIMIT - 1)); } catch (e) {}
+      x.onprogress = function () { var n = 0; try { n = x.responseText.length; } catch (e) {} if (n >= LIMIT) end(); };
+      x.onreadystatechange = function () { if (x.readyState === 4) end(); };
+      x.onerror = end;
+      x.send();
+    } catch (e) { end(); }
+  }
+  function parseMkv(s) {
+    var len = s.length;
+    function byte(i) { return s.charCodeAt(i) & 255; }
+    function vint(i, keepMarker) {   // EBML variable-size integer: {v, n}
+      var b = byte(i), n = 1, mask = 128;
+      while (n <= 8 && !(b & mask)) { n++; mask >>= 1; }
+      if (n > 8) return null;
+      var v = keepMarker ? b : b & (mask - 1), allOnes = (b & (mask - 1)) === mask - 1;
+      for (var k = 1; k < n; k++) { var c = byte(i + k); v = v * 256 + c; if (c !== 255) allOnes = false; }
+      return { v: v, n: n, unknown: !keepMarker && allOnes };
+    }
+    function str(a, b) { b = Math.min(b, len, a + 512); var o = ''; for (var i = a; i < b; i++) o += String.fromCharCode(byte(i)); try { return decodeURIComponent(escape(o)).replace(/\0+$/, ''); } catch (e) { return o.replace(/\0+$/, ''); } }
+    function uint(a, b) { b = Math.min(b, len, a + 8); var v = 0; for (var i = a; i < b; i++) v = v * 256 + byte(i); return v; }
+    // walk the top level: EBML header, then the Segment's children until Tracks
+    var i = 0, segEnd = len, tracksAt = -1, tracksEnd = -1;
+    while (i < len - 8) {
+      var id = vint(i, true); if (!id) return null;
+      var sz = vint(i + id.n, false); if (!sz) return null;
+      var body = i + id.n + sz.n;
+      if (id.v === 0x18538067) { i = body; segEnd = sz.unknown ? len : Math.min(len, body + sz.v); continue; }   // Segment: go inside
+      if (id.v === 0x1654AE6B) { tracksAt = body; tracksEnd = Math.min(len, body + sz.v); break; }               // Tracks
+      if (id.v === 0x1F43B675 || sz.unknown) return null;                                                        // Cluster: no Tracks before it
+      i = body + sz.v; if (i > segEnd) return null;
+    }
+    if (tracksAt < 0) return null;
+    var out = { audio: [], text: [], textOnly: [] };
+    i = tracksAt;
+    while (i < tracksEnd) {
+      var eid = vint(i, true), esz = vint(i + eid.n, false); if (!eid || !esz) break;
+      var eb = i + eid.n + esz.n, ee = eb + esz.v;
+      if (eid.v === 0xAE) {   // TrackEntry
+        var t = { type: 0, lang: 'eng', ietf: '', name: '', codec: '' }, j = eb;
+        while (j < ee) {
+          var cid = vint(j, true), csz = vint(j + cid.n, false); if (!cid || !csz) break;
+          var cb = j + cid.n + csz.n, ce = cb + csz.v;
+          if (cid.v === 0x83) t.type = uint(cb, ce);
+          else if (cid.v === 0x22B59C) t.lang = str(cb, ce);
+          else if (cid.v === 0x22B59D) t.ietf = str(cb, ce);
+          else if (cid.v === 0x536E) t.name = str(cb, ce);
+          else if (cid.v === 0x86) t.codec = str(cb, ce);
+          j = ce;
+        }
+        var item = { lang: (t.ietf || t.lang || '').split('-')[0], name: t.name };
+        if (t.type === 2) out.audio.push(item);
+        if (t.type === 17) { out.text.push(item); if (/^S_TEXT|^S_ASS|^S_SSA/.test(t.codec)) out.textOnly.push(item); }
+      }
+      i = ee;
+    }
+    return out;
+  }
   /* track names on the TV: language when the TV reports one, otherwise the sound format (e.g. Dolby Digital Plus 5.1) */
   var LANGS = { ar: 'Arabic', ara: 'Arabic', en: 'English', eng: 'English', fr: 'French', fre: 'French', fra: 'French', de: 'German', ger: 'German',
     deu: 'German', es: 'Spanish', spa: 'Spanish', it: 'Italian', ita: 'Italian', tr: 'Turkish', tur: 'Turkish', hi: 'Hindi', hin: 'Hindi',
@@ -31,11 +107,34 @@ var Player = (function () {
     return [name, layout].filter(Boolean).join(' ');
   }
 
+  function trackLabel(item) {
+    var code = String(item.lang || '').toLowerCase(), lang = langName(code);
+    var name = (item.name || '').trim();
+    if (name && lang && name.toLowerCase().indexOf(lang.toLowerCase()) < 0 && name.toLowerCase() !== code) return lang + ' – ' + name;
+    return name || lang;
+  }
+
   /* ---------- Samsung AVPlay ---------- */
   var AV = {
     // one connection only: no extra request to the movie before or during playback (some providers then stall the
     // TV's player — it says "playing" but the picture and sound stop)
-    open: function (url, startMs, opts, plain) { AV.tok++; this.openNow(url, startMs, opts, plain); },
+    /* MKV movies: the TV's player gives no track names, so they are read from the start of the file once, before
+       playback, and kept on the device (the next time it plays at once). */
+    open: function (url, startMs, opts, plain) {
+      var self = this, my = ++AV.tok;
+      if (plain || mkvInfo[url] || !/\.mkv(\?|$)/i.test(url) || (opts && opts.live)) { self.openNow(url, startMs, opts, plain); return; }
+      var key = 'mkv:' + mkvKey(url);
+      emit('buffering', true);
+      var go = function () { if (my === AV.tok) self.openNow(url, startMs, opts, plain); };
+      (typeof Cache !== 'undefined' ? Cache.getData(key) : Promise.resolve(null)).then(function (d) {
+        if (d && d.v) { mkvInfo[url] = d.v; go(); return; }
+        readMkvTracks(url, function (r) {
+          mkvInfo[url] = r;
+          if (r && ((r.audio && r.audio.length) || (r.text && r.text.length)) && typeof Cache !== 'undefined') Cache.setData(key, r);
+          go();
+        });
+      }, function () { go(); });
+    },
     tok: 0,
     openNow: function (url, startMs, opts, plain) {
       AV.url = url; AV.opts = opts;
@@ -71,7 +170,17 @@ var Player = (function () {
         emit('buffering', true);
         av.prepareAsync(function () {
           emit('buffering', false);
-          var go = function () { try { av.play(); } catch (e) { emit('error', T('Could not start: {0}', e.message)); } emit('ready'); };
+          var go = function () {
+            try { av.play(); } catch (e) { emit('error', T('Could not start: {0}', e.message)); }
+            emit('ready');
+            var myTok = AV.tok, from = startMs || 0;
+            clearTimeout(AV.stallT);
+            AV.stallT = setTimeout(function () {
+              if (myTok !== AV.tok) return;
+              var st = '', t = 0; try { st = av.getState(); t = av.getCurrentTime(); } catch (e) {}
+              if (st !== 'PAUSED' && t <= from + 500) emit('error', T('The stream did not start'));
+            }, 15000);
+          };
           if (startMs > 0) { try { av.seekTo(startMs, go, go); } catch (e) { go(); } } else go();
         }, function (e) {
           // refused in 4K mode: open it once more the ordinary way before showing an error
@@ -104,6 +213,13 @@ var Player = (function () {
           }
           if (t.type === 'TEXT') { nt++; out.text.push({ index: t.index, label: lang || T('Subtitle {0}', nt) }); }
         });
+        // the TV gave no language: the names read from the MKV file (same order as in the file)
+        var mk = mkvInfo[AV.url] || {};
+        if (mk.audio && mk.audio.length === out.audio.length) out.audio.forEach(function (a, i) {
+          var l = trackLabel(mk.audio[i]); if (l && /^(Audio|\u0627\u0644\u0635\u0648\u062a) \d+/.test(a.label)) a.label = l + a.label.replace(/^[^·]*/, ' ').replace(/^ $/, '');
+        });
+        var mt = mk.text && mk.text.length === out.text.length ? mk.text : mk.textOnly && mk.textOnly.length === out.text.length ? mk.textOnly : null;
+        if (mt) out.text.forEach(function (t, i) { var l = trackLabel(mt[i]); if (l && /\d+$/.test(t.label)) t.label = l; });
         var cur = webapis.avplay.getCurrentStreamInfo();
         cur.forEach(function (t) { if (t.type === 'AUDIO') out.audioCurrent = t.index; if (t.type === 'TEXT') out.textCurrent = t.index; });
       } catch (e) {}
