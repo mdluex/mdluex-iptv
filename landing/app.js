@@ -1,144 +1,218 @@
-/* Mdluex IPTV landing page: language (English / Arabic), theme (light / dark), TV guides, and download
-   buttons that always point at the newest GitHub release. */
+/* Mdluex IPTV site: language (English / Arabic), light / dark, the device chooser and its steps, the copy button,
+   and the download cards (always the newest GitHub release). */
 (function () {
-  var REPO = 'mdluex/mdluex-iptv';
-  var html = document.documentElement;
+  var html = document.documentElement, REPO = 'mdluex/mdluex-iptv';
 
-  /* ---------- Arabic texts (English is written in the page itself) ---------- */
+  /* ---------- texts: English is in the page; Arabic here ---------- */
   var AR = {
-    'nav.install': 'التثبيت', 'nav.download': 'التحميل', 'nav.features': 'المميزات', 'nav.help': 'المساعدة', 'nav.donate': 'ادعمنا', 'nav.server': 'السيرفر',
-    'srv.eyebrow': 'لمحتواك الخاص', 'srv.title': 'سيرفر Mdluex IPTV', 'srv.sub': 'عندك أفلامك ومسلسلاتك أو قنواتك؟ شغّل سيرفر IPTV خاصًا بك على كمبيوتر ويندوز وشاهده على كل تلفزيون في البيت — بتطبيق Mdluex IPTV أو بأي تطبيق IPTV آخر. بدون كتابة عنوان IP: اختر في التطبيق «ابحث عن السيرفر».',
-    'srv.media.t': 'أفلامك ومسلسلاتك', 'srv.media.p': 'اختر مجلداتك: الأسماء والمواسم والحلقات تُقرأ من أسماء الملفات، مع البوسترات والقصص والإعلانات من TMDB — أو صورة من الفيديو نفسه.',
-    'srv.live.t': 'قنوات مباشرة ودليل برامج', 'srv.live.p': 'أضف القنوات أو استورد قائمة M3U، مع دليل برامج XMLTV يتحدّث تلقائيًا.',
-    'srv.users.t': 'حسابات وعدد شاشات', 'srv.users.p': 'حساب لكل مشاهد بتاريخ انتهاء وحد للشاشات. شاهد من يتابع الآن وافصله إن أردت.',
-    'srv.admin.t': 'لوحة تحكم سهلة', 'srv.admin.p': 'كل شيء من المتصفح وبنفس شكل Mdluex. يفتح جدار حماية ويندوز بنفسه (بضغطة واحدة) ومعه FFmpeg.',
-    'srv.compat.t': 'يعمل مع أي مشغّل', 'srv.compat.p': 'واجهة Xtream Codes القياسية وقوائم M3U: يتصل به Mdluex IPTV وتطبيقات IPTV الأخرى.',
-    'srv.free.t': 'مجاني للاستخدام الشخصي', 'srv.free.p': 'لمحتواك الخاص في البيت. تشغيل خدمة مدفوعة به يحتاج إذنًا مكتوبًا.',
-    'srv.dl': 'تحميل لويندوز (43 ميجا)', 'srv.guide': 'دليل الإعداد',
-    'don.eyebrow': 'الدعم', 'don.title': 'أعجبك Mdluex IPTV؟', 'don.sub': 'التطبيق مجاني وبدون إعلانات. إن جعل تلفزيونك أفضل يمكنك دعم تطويره — اضغط على زر، أو امسح أحد الرمزين بكاميرا هاتفك.',
-    'don.patreon': 'ادعمنا شهريًا وتابع كل جديد قادم.', 'don.patreon.btn': 'ادعمنا على Patreon', 'don.ip': 'شكر لمرة واحدة من داخل مصر، بأي مبلغ.', 'don.ip.btn': 'ادعمنا عبر InstaPay', 'foot.donate': 'ادعم التطبيق:',
-    'lang.switch': 'English',
-    'hero.kicker': 'مجاني · بدون إعلانات · للاستخدام الشخصي',
-    'hero.title': 'اشتراك الـ IPTV الخاص بك، بشكل رائع على شاشتك',
-    'hero.lead': 'قنوات مباشرة وأفلام ومسلسلات من اشتراك الـ IPTV الخاص بك — بالإضافة إلى القرآن الكريم مع التلاوة المباشرة وقنوات يوتيوب المفضلة لديك. لشاشات سامسونج وإل جي وAndroid TV وFire TV.',
-    'hero.cta': 'ثبّته على شاشتي', 'hero.download': 'تحميل الملفات', 'hero.checking': 'جارٍ التحقق من أحدث إصدار…',
-    'hero.version': 'أحدث إصدار: {v} · {d}',
-    'note.player': 'تطبيق Mdluex IPTV مجرد مشغّل، ولا يأتي بقنوات أو أفلام أو مسلسلات — تسجّل الدخول باشتراك الـ IPTV الذي لديك بالفعل. القرآن الكريم وقنوات يوتيوب تعمل بدون اشتراك.',
-    'disc.title': 'تنبيه مهم: Mdluex IPTV مجرد مشغّل وسائط',
-    'disc.1': 'لا يوفّر ولا يستضيف ولا يبيع ولا يحتوي على أي قنوات أو أفلام أو مسلسلات أو قوائم تشغيل أو أي محتوى آخر، ولا يتبع أي مزوّد خدمة IPTV.',
-    'disc.2': 'لا يوفّر أي محتوى مخترق أو مقرصن أو مكسور الحماية أو غير قانوني بأي شكل، ولا يجوز استخدامه للوصول إلى مثل هذا المحتوى.',
-    'disc.3': 'استخدمه فقط مع محتوى واشتراكات لديك الحق القانوني في استخدامها.',
-    'disc.4': 'أنت وحدك المسؤول عن المحتوى الذي تصل إليه به وعن امتلاك الحقوق أو التراخيص اللازمة له. المطوّر (محمود صلاح / Mdluex Industries) غير مسؤول عن أي سوء استخدام للتطبيق أو لبرنامج Mdluex IPTV Server.',
-    'pick.eyebrow': 'الخطوة ١', 'pick.title': 'ما نوع شاشتك؟', 'pick.sub': 'اختر شاشتك واتبع الصور. معظم الناس ينتهون خلال ٥ دقائق.',
-    'pick.firetv': 'Fire TV Stick وCube وشاشات Fire TV', 'pick.android': 'Chromecast وShield وMi Box وسوني وTCL وهايسنس…',
-    'pick.samsung': 'الشاشات الذكية من موديلات 2018 وأحدث', 'pick.lg': 'webOS 6 وأحدث (2021 فما بعد)',
-    'level.easy': 'سهل', 'level.medium': 'تحتاج موبايل أو كمبيوتر مرة واحدة', 'level.hard': 'تحتاج كمبيوتر مرة واحدة',
-    'g.title': 'التثبيت على', 'copy': 'نسخ', 'copied': 'تم النسخ',
-    'fire.1.t': 'حمّل تطبيق «Downloader» المجاني', 'fire.1.p': 'على جهاز Fire TV ابحث عن Downloader في متجر التطبيقات وثبّته.',
-    'fire.2.t': 'اسمح له بتثبيت التطبيقات', 'fire.2.p': 'الإعدادات ← My Fire TV ← Developer options ← Install unknown apps ← فعّلها لتطبيق Downloader.',
-    'fire.2.tip': 'لا تجد «Developer options»؟ اذهب إلى الإعدادات ← My Fire TV ← About واضغط على اسم جهازك ٧ مرات.',
-    'fire.3.t': 'اكتب هذا الرقم واضغط Go', 'fire.3.or': 'أو اكتب هذا العنوان:', 'fire.3.p': 'سيتم تحميل أحدث إصدار تلقائيًا.',
-    'fire.4.t': 'اختر Install ثم Open', 'fire.4.p': 'في المرة القادمة ستجد Mdluex IPTV في «Your Apps & Channels».',
-    'fire.vega': 'أحدث أجهزة Fire TV التي تعمل بنظام Vega OS لا تسمح بتثبيت تطبيقات من خارج متجر أمازون، لذلك لن يعمل عليها Mdluex IPTV.',
-    'and.1.t': 'حمّل تطبيق «Downloader» المجاني', 'and.1.p': 'ثبّت Downloader (من AFTVnews) من متجر Google Play على شاشتك.',
-    'and.3.t': 'اسمح له ثم ثبّت', 'and.3.p': 'عندما يطلب أندرويد، اسمح لـ Downloader بتثبيت التطبيقات غير المعروفة، ثم اختر Install.',
-    'and.4.t': 'افتح Mdluex IPTV', 'and.4.p': 'ستجده في تطبيقاتك. تفضّل فلاشة USB؟ حمّل ملف أندرويد بالأسفل وافتحه بمدير الملفات.',
-    'sam.intro': 'شاشات سامسونج لا تقبل التطبيقات من خارج متجرها إلا إذا كان التطبيق مُجهّزًا لشاشتك. تطبيق Apps2Samsung المجاني يقوم بذلك بدلًا منك.',
-    'sam.1.t': 'فعّل وضع المطوّر', 'sam.1.p': 'على الشاشة افتح Apps ثم اضغط ١ ٢ ٣ ٤ ٥ على الريموت. ستفتح نافذة «Developer Mode» — اجعلها On.',
-    'sam.2.t': 'اكتب عنوان الموبايل أو الكمبيوتر', 'sam.2.p': 'في خانة «Host PC IP» اكتب عنوان IP للموبايل أو الكمبيوتر الذي ستستخدمه (الموبايل: الإعدادات ← Wi-Fi ← شبكتك). ثم أطفئ الشاشة وشغّلها.',
-    'sam.3.t': 'ثبّته باستخدام Apps2Samsung', 'sam.3.p': 'حمّل Apps2Samsung (ويندوز أو ماك أو لينكس أو أندرويد أو آيفون)، وابحث عن Mdluex IPTV في القائمة واختر Install. في أول مرة سجّل الدخول بحساب سامسونج مجاني.',
-    'sam.3.link': 'حمّل Apps2Samsung ←',
-    'sam.alt.t': 'عندك كمبيوتر ويندوز؟ استخدم برنامج التثبيت بضغطة واحدة', 'sam.alt.1': 'نفّذ الخطوتين ١ و٢ بعنوان الكمبيوتر.',
-    'sam.alt.2': 'حمّل برنامج تثبيت سامسونج (.zip) من الأسفل، وفك الضغط عنه، واضغط مرتين على Install-MdluexIPTV.cmd.',
-    'sam.alt.3': 'اتبع الشاشات — سيجد شاشتك ويثبّت التطبيق. شغّله مرة أخرى في أي وقت للتحديث.',
-    'lg.intro': 'إل جي تسمح بالتطبيقات من خارج متجرها عن طريق تطبيق Developer Mode الخاص بها ومتجر Homebrew Channel المجاني. ستجهّز هذا مرة واحدة فقط، وتحتاج كمبيوتر (ويندوز أو ماك أو لينكس) على نفس شبكة الـ Wi-Fi مع الشاشة لمدة ١٠ دقائق تقريبًا.',
-    'lg.tested': 'تطبيق Mdluex IPTV مُجرَّب ويعمل على شاشات إل جي بنظام webOS.',
-    'lg.1.t': 'على الشاشة: فعّل وضع المطوّر',
-    'lg.1.a': 'من الموبايل أو الكمبيوتر، أنشئ حساب مطوّر مجاني من إل جي على موقع webostv.developer.lge.com (من زر Sign in).',
-    'lg.1.b': 'على الشاشة افتح LG Content Store، وابحث عن «Developer Mode» وثبّته.',
-    'lg.1.c': 'افتح Developer Mode، وسجّل الدخول بنفس الحساب، وفعّل Dev Mode Status. ستعيد الشاشة التشغيل.',
-    'lg.1.d': 'افتح Developer Mode مرة أخرى وفعّل Key Server. اكتب عندك عنوان IP الخاص بالشاشة وكلمة المرور (Passphrase) المكوّنة من ٦ حروف الظاهرة في التطبيق (الحروف الكبيرة والصغيرة مهمة).',
-    'lg.1.tip': 'Key Server يجب أن يكون مفعّلًا فقط أثناء إضافة الشاشة في الخطوة التالية. من الطبيعي أن تجده متوقفًا بعد إعادة تشغيل الشاشة.',
-    'lg.2.t': 'على الكمبيوتر: ثبّت Homebrew Channel',
-    'lg.2.a': 'حمّل برنامج webOS Dev Manager (مجاني، لويندوز وماك ولينكس) وثبّته.',
-    'lg.2.b': 'اختر Add device واكتب عنوان IP الخاص بالشاشة وكلمة المرور (Passphrase). اترك باقي الإعدادات كما هي.',
-    'lg.2.c': 'افتح Apps، وابحث عن Homebrew Channel في القائمة واختر Install. سيظهر على الشاشة.',
-    'lg.2.link': 'حمّل webOS Dev Manager ←',
-    'lg.3.t': 'على الشاشة: أضف قائمتنا وثبّت', 'lg.3.p': 'افتح Homebrew Channel ← Settings ← Add repository واكتب:',
-    'lg.3.p2': 'ارجع لقائمة التطبيقات، وابحث عن Mdluex IPTV واختر Install. الإصدارات الجديدة ستظهر هناك تلقائيًا.',
-    'lg.extend': 'وضع المطوّر يعمل لمدة محدودة فقط: التطبيق يعرض الوقت المتبقي في «Remain Session» (في الشاشات الحالية حتى 1000 ساعة، حوالي ٦ أسابيع، والشاشات الأقدم أقل). قبل أن تنتهي المدة افتح Developer Mode واضغط Extend — ويجب أن تكون الشاشة متصلة بالإنترنت. إذا انتهت المدة تحذف الشاشة التطبيقات التي ثبّتّها بهذه الطريقة: فعّل Dev Mode Status من جديد وأعد التثبيت. الشاشات التي عليها روت (Root، خطوة متقدمة لا نشرحها هنا) فقط هي التي تحتفظ بتطبيقات Homebrew Channel بدون هذا المؤقّت.',
-    'lg.alt.t': 'تفضّل تثبيت الملف مباشرة؟ استخدم webOS Dev Manager',
-    'lg.alt.1': 'نفّذ الخطوة ١، ثم أضف الشاشة في webOS Dev Manager كما في الخطوة ٢.',
-    'lg.alt.2': 'حمّل ملف إل جي (ينتهي بـ ‎-lg-webos.ipk، مثل MdluexIPTV-vX.Y.Z-lg-webos.ipk) من قسم التحميل بالأسفل أو من أحدث إصدار على GitHub.',
-    'lg.alt.3': 'في webOS Dev Manager افتح Apps، واختر تثبيت ملف حزمة (‎.ipk) وحدّد ذلك الملف. كرّر نفس الشيء مع كل إصدار جديد للتحديث.',
-    'setup.eyebrow': 'الخطوة ٢', 'setup.title': 'أضف اشتراكك',
-    'setup.1': 'افتح Mdluex IPTV واختر «Add IPTV playlist».', 'setup.2': 'اكتب عنوان السيرفر واسم المستخدم وكلمة المرور التي أعطاها لك مزوّد الـ IPTV.',
-    'setup.3': 'احفظ — ستظهر قنواتك وأفلامك ومسلسلاتك، وتاريخ انتهاء اشتراكك في الأعلى.',
-    'setup.qr': 'أسهل: امسح رمز QR الظاهر على الشاشة بهاتفك، واكتب بيانات الدخول هناك ثم اضغط إرسال — ستظهر على الشاشة تلقائيًا ومشفّرة.',
-    'setup.demo': 'تريد التجربة فقط؟ افتح القرآن الكريم، أو شاهد قنوات يوتيوب — بدون أي اشتراك.',
-    'dl.eyebrow': 'دائمًا أحدث إصدار', 'dl.title': 'التحميل', 'dl.sub': 'هذه الملفات من أحدث إصدار مباشرةً.', 'dl.all': 'كل الملفات وملاحظات الإصدار على GitHub ←',
-    'dl.android.t': 'Android TV و Fire TV', 'dl.android.d': 'ملف التطبيق (APK). الأسهل: استخدم Downloader والعنوان المكتوب أعلاه.',
-    'dl.samsung.t': 'سامسونج — برنامج التثبيت', 'dl.samsung.d': 'لكمبيوتر ويندوز: فك الضغط واضغط مرتين على Install-MdluexIPTV.cmd.',
-    'dl.wgt.t': 'سامسونج — ملف التطبيق', 'dl.wgt.d': 'لبرامج التثبيت مثل Apps2Samsung (التي تجهّزه لشاشتك).',
-    'dl.lg.t': 'إل جي (webOS)', 'dl.lg.d': 'حزمة التطبيق. الأسهل: أضف قائمتنا في Homebrew Channel.',
-    'dl.windows.t': 'كمبيوتر ويندوز', 'dl.windows.d': 'ويندوز 10 / 11: فك الضغط وافتح MdluexIPTV.exe.',
-    'pick.windows.t': 'كمبيوتر ويندوز', 'pick.windows': 'ويندوز 10 و11 — لابتوب أو كمبيوتر مكتبي',
-    'win.intro': 'نفس التطبيق على كمبيوترك مع تحكم بالماوس. يشغّل كل صيغ IPTV (TS وMKV وHEVC وصوت AC3…) عن طريق FFmpeg المرفق معه.',
-    'win.1.t': 'حمّل ملف ويندوز', 'win.1.p': 'ملف ‎.zip حجمه حوالي 40 ميجابايت وبداخله التطبيق وFFmpeg.', 'win.1.btn': 'تحميل لويندوز',
-    'win.2.t': 'فك الضغط', 'win.2.p': 'اضغط بزر الماوس الأيمن على الملف واختر «Extract All…» (استخراج الكل) واختر مكانًا تحفظه فيه، مثل المستندات.',
-    'win.3.t': 'افتح MdluexIPTV.exe', 'win.3.p': 'في أول مرة قد يظهر «Windows protected your PC» لأن التطبيق جديد: اضغط «More info» ثم «Run anyway». اترك ffmpeg.exe في نفس المجلد.',
-    'win.4.t': 'أضف قائمتك', 'win.4.p': 'يفتح بملء الشاشة: Esc للخروج من ملء الشاشة، وF11 أو النقر المزدوج للتبديل. اضغط بالزر الأيمن على أي بوستر أو قناة لخياراته.',
-    'win.req': 'يحتاج ويندوز 10 أو 11 مع Microsoft Edge WebView2 Runtime (موجود بالفعل في ويندوز 11 وويندوز 10 المحدّث).',
-    'dl.get': 'تحميل', 'dl.size': '{s} م.ب', 'dl.version': 'الإصدار {v} · صدر {d}', 'dl.fail': 'تعذّر الوصول إلى GitHub الآن — افتح صفحة الإصدارات مباشرة.', 'dl.open': 'افتح صفحة الإصدارات',
-    'feat.eyebrow': 'ماذا بالداخل', 'feat.title': 'كل شيء في تطبيق واحد',
-    'feat.live.t': 'القنوات المباشرة', 'feat.live.p': 'شعارات القنوات، ودليل البرامج لما يُعرض الآن والتالي، والمفضلة وآخر ما شاهدت.',
-    'feat.movies.t': 'أفلام ومسلسلات', 'feat.movies.p': 'بوسترات، ومواسم وحلقات، وقائمتي، وأزرار الحلقة السابقة والتالية، وتشغيل الحلقة التالية تلقائيًا.',
-    'feat.resume.t': 'أكمل من حيث توقفت', 'feat.resume.p': 'الأفلام والحلقات والفيديوهات تتذكر مكانك.',
-    'feat.quran.t': 'القرآن الكريم', 'feat.quran.p': 'صفحة مصحف مع ١٢ قارئًا — تضيء الآية والكلمة التي تُتلى أثناء الاستماع.',
-    'feat.yt.t': 'قنوات يوتيوب', 'feat.yt.p': 'أضف قنواتك المفضلة؛ تظهر أحدث فيديوهاتها في الشاشة الرئيسية.',
-    'feat.lang.t': 'عربي وإنجليزي', 'feat.lang.p': 'يتبع لغة شاشتك، ومن اليمين لليسار بالكامل بالعربية. مع قفل للأطفال.',
-    'shot.movies': 'الأفلام', 'shot.series': 'المسلسلات والحلقات', 'shot.live': 'القنوات المباشرة مع دليل البرامج', 'shot.yt': 'قنوات يوتيوب', 'shot.quran': 'القرآن الكريم، تتبّع التلاوة كلمة بكلمة', 'shot.qr': 'أضف قائمتك بمسح رمز QR',
-    'help.eyebrow': 'أسئلة', 'help.title': 'تحتاج مساعدة؟', 'help.issue': 'ما زالت عندك مشكلة؟ أخبرنا بموديل شاشتك وما يحدث ←',
-    'q.free.t': 'هل هو مجاني؟ هل فيه قنوات؟', 'q.free.p': 'التطبيق مجاني، ولا يحتوي على قنوات — تحتاج اشتراك IPTV خاص بك. القرآن الكريم وقنوات يوتيوب تعمل بدونه.',
-    'q.freeze.t': 'قناة مباشرة تقف أو لا تعمل.', 'q.freeze.p': 'افتح الإعدادات ← نوع بث القنوات المباشرة وبدّل بين MPEG-TS وHLS. غالبًا يعمل أحدهما أفضل مع مزوّد الخدمة.',
-    'q.login.t': 'يقول إن بيانات الدخول خطأ أو منتهية.', 'q.login.p': 'تأكّد من عنوان السيرفر واسم المستخدم وكلمة المرور مع مزوّد الـ IPTV — هو وحده من يستطيع حل مشاكل الاشتراك.',
-    'q.samsung.t': 'سامسونج: Apps2Samsung لا يجد شاشتي.', 'q.samsung.p': 'تأكّد أن الشاشة والموبايل أو الكمبيوتر على نفس شبكة الـ Wi-Fi، وأن «Host PC IP» في وضع المطوّر هو العنوان الحالي لذلك الجهاز. ثم أعد تشغيل الشاشة.',
-    'q.lgconn.t': 'إل جي: برنامج webOS Dev Manager لا يتصل بشاشتي («timeout»).',
-    'q.lgconn.p': 'تأكّد أن الكمبيوتر والشاشة على نفس شبكة الـ Wi-Fi، وأن Dev Mode Status وKey Server مفعّلان، وأنك كتبت عنوان IP الحالي للشاشة وكلمة المرور (Passphrase) بشكل صحيح. الراوتر قد يغيّر عنوان الشاشة، فإذا تكرر ذلك اجعل للشاشة عنوانًا ثابتًا من إعدادات الراوتر. بعض شاشات webOS من ماركات أخرى لا تسمح بالتثبيت أبدًا — عندها استخدم جهاز Android TV / Google TV / Fire TV (مع تفعيل HDMI-CEC يتحكم فيه ريموت الشاشة).',
-    'q.lgexp.t': 'إل جي: التطبيق اختفى بعد عدة أسابيع.',
-    'q.lgexp.p': 'انتهت مدة وضع المطوّر فحذفت الشاشة التطبيقات. افتح Developer Mode، وسجّل الدخول، وفعّل Dev Mode Status من جديد، ثم أعد تثبيت Homebrew Channel وMdluex IPTV. في المرة القادمة اضغط Extend في Developer Mode قبل أن تنتهي المدة.',
-    'q.update.t': 'كيف أحدّث التطبيق؟', 'q.update.p': 'Fire TV / Android TV: كرّر خطوات Downloader. سامسونج: يظهر التحديث في Apps2Samsung. إل جي: يظهر التحديث في Homebrew Channel. إعداداتك تبقى كما هي.',
-    'q.pin.t': 'ما هو الرقم السري لقفل الأطفال؟', 'q.pin.p': 'يبدأ بـ 0000. غيّره من الإعدادات ← تغيير الرقم السري.',
-    'contact.mail.t': 'الدعم والاستخدام التجاري', 'contact.web.t': 'الموقع الرسمي', 'foot.business': 'الدعم والاستخدام التجاري:',
-    'foot.license': 'مجاني للاستخدام الشخصي. ليس للبيع أو لخدمات IPTV المدفوعة.', 'foot.by': 'من تطوير',
-    'foot.disclaimer': 'إخلاء مسؤولية: Mdluex IPTV مجرد مشغّل وسائط. لا يحتوي على أي قنوات أو محتوى، ولا يوفّر محتوى مقرصنًا، ولا يتبع أي مزوّد خدمة IPTV. استخدمه فقط مع محتوى لديك الحق القانوني في مشاهدته، وأنت المسؤول عن طريقة استخدامك له.'
+    'skip': 'انتقل إلى التثبيت', 'nav.install': 'التثبيت', 'nav.new': 'الجديد', 'nav.download': 'التحميل', 'nav.server': 'السيرفر', 'nav.support': 'ادعمنا',
+    'lang.other': 'English', 'theme.label': 'الوضع الفاتح / الداكن',
+    'hero.t1': 'اشتراك IPTV الخاص بك.', 'hero.t2': 'على الشاشة الكبيرة.',
+    'hero.p': 'القنوات المباشرة والأفلام والمسلسلات من الاشتراك الذي لديك بالفعل — ومعها القرآن الكريم بالتلاوة وقنوات يوتيوب المفضلة لديك. مجاني، بدون إعلانات، وبدون تسجيل.',
+    'hero.cta': 'اختر جهازك', 'hero.code1': 'Fire TV أو Android TV؟ افتح', 'hero.code2': 'واكتب',
+    'hero.cap': 'الشاشة الرئيسية، مصوّرة على شاشة سامسونج.', 'hero.alt': 'الشاشة الرئيسية لتطبيق Mdluex IPTV على التلفزيون: عنوان مميز، ومتابعة المشاهدة، وصفوف القنوات والأفلام والمسلسلات',
+    'honest.t': 'مجرد مشغّل',
+    'honest.p': 'تطبيق Mdluex IPTV لا يحتوي على أي قنوات أو أفلام أو مسلسلات، ولا يوفّر أي محتوى مخترق أو مقرصن أو غير قانوني. تسجّل الدخول باشتراك IPTV لديك الحق في مشاهدته. أي إساءة استخدام ليست مسؤولية التطبيق أو صاحبه.',
+    'install.t': 'اختر شاشتك', 'install.p': 'مرة واحدة فقط؛ والتحديثات تصل وحدها.',
+    'new.t': 'الجديد في', 'new.notes': 'ملاحظات الإصدار كاملة على GitHub',
+    'new.1.t': 'Mdluex IPTV لويندوز.', 'new.1.p': 'نفس التطبيق على كمبيوترك، ويشغّل كل صيغ IPTV عن طريق FFmpeg المرفق معه.',
+    'new.2.t': 'بوابات Stalker (MAC).', 'new.2.p': 'أضفها مباشرة على أندرويد وويندوز، وعلى سامسونج وإل جي عن طريق Mdluex IPTV Server.',
+    'new.3.t': 'تصفّح أسرع.', 'new.3.p': 'القوائم والتفاصيل والبوسترات تُحفظ على الجهاز وتظهر فورًا.',
+    'new.4.t': 'تشغيل أنعم على السيرفرات البطيئة.', 'new.4.p': 'لا مزيد من تشغيل–تحميل–تشغيل–تحميل عندما يكون السيرفر بالكاد يلحق.',
+    'new.5.t': 'أسماء الصوت والترجمة الحقيقية على سامسونج.', 'new.5.p': 'العربية، الإنجليزية… تُحفظ لكل فيلم.',
+    'new.6.t': 'التنقّل بين الآيات.', 'new.6.p': 'التالي والسابق يشغّلان دائمًا الآية المظلّلة.',
+    'inside.t': 'صُنع للكنبة، لا للمتصفّح',
+    'f1.t': 'بث مباشر مع ما يُعرض الآن', 'f1.p': 'القنوات حسب الفئة بجانب معاينة مباشرة، والبرنامج الحالي والتالي، والمفضلة، والتنقّل بين القنوات أثناء المشاهدة.', 'f1.alt': 'البث المباشر: قائمة القنوات بجانب معاينة مباشرة مع البرنامج الحالي والتالي',
+    'f2.t': 'أفلام ومسلسلات تتذكّرك', 'f2.p': 'بوسترات وقصص وإعلانات، ومتابعة المشاهدة في كل التطبيق، والحلقة التالية جاهزة عند انتهاء الحلقة.', 'f2.alt': 'صفحة فيلم فيها البوستر والقصة والتقييم وزرّا التشغيل والإعلان',
+    'f3.t': 'الصوت والترجمة والجودة في قائمة واحدة', 'f3.p': 'أسماء المسارات الحقيقية، وثلاثة خطوط للترجمة بثلاثة أحجام، وجودة تختارها أنت، وبث يعيد الاتصال وحده ويكمل.', 'f3.alt': 'قائمة المشغّل بمسارات الصوت والترجمة والجودة وخيارات الصورة',
+    'f4.t': 'القرآن الكريم مع التلاوة', 'f4.p': 'مصحف مجمع الملك فهد صفحة صفحة، مع تظليل الآية والكلمة أثناء قراءة القارئ. لا يحتاج اشتراكًا.', 'f4.alt': 'صفحة من المصحف بخط مجمع الملك فهد مع تظليل الآية التي تُتلى',
+    'inside.also': 'وأيضًا: قنوات يوتيوب تضيفها بنفسك، والعربية والإنجليزية في كل مكان، ورقم سري للفئات الخاصة بالكبار، ومؤقّت النوم.',
+    'dl.t': 'التحميل', 'dl.loading': 'دائمًا أحدث إصدار، مباشرة من GitHub.',
+    'srv.t': 'عندك أفلامك؟ شغّل سيرفرك الخاص.', 'srv.p': 'Mdluex IPTV Server يحوّل الأفلام والمسلسلات على كمبيوترك إلى مكتبة تشاهدها كل شاشة في البيت — مع البوسترات والقصص تلقائيًا.',
+    'srv.dl': 'تحميل لويندوز', 'srv.guide': 'دليل الإعداد',
+    'srv.1.t': 'يظهر وحده على شبكتك', 'srv.1.p': 'الشاشات تتصل به بدون كتابة عنوان.',
+    'srv.2.t': 'يرتّب المجلدات المختلطة', 'srv.2.p': 'الأفلام والحلقات في مجلد واحد يذهب كل منها لمكانه.',
+    'srv.3.t': 'يعمل مع المشغّلات الأخرى', 'srv.3.p': 'Xtream Codes API وM3U القياسيان.',
+    'srv.4.t': 'جسر لبوابات Stalker', 'srv.4.p': 'لتستخدم سامسونج وإل جي بوابة MAC.',
+    'srv.5.t': 'مجاني للاستخدام الشخصي', 'srv.5.p': 'ومعه FFmpeg.',
+    'sup.t': 'ليبقى مجانيًا', 'sup.p': 'التطبيق بدون إعلانات ولا يكلّف شيئًا. إن أصبح له مكان على شاشتك، يمكنك المساعدة في استمراره.',
+    'sup.scan': 'تشاهد من الشاشة؟ امسح الرمز بكاميرا موبايلك.', 'sup.pat': 'ادعمنا على Patreon', 'sup.pat.s': 'شهريًا، بأي مبلغ', 'sup.ip': 'ادعمنا عبر InstaPay ←'
   };
-  var EN = {
-    'lang.switch': 'العربية', 'copied': 'Copied', 'hero.version': 'Latest version: {v} · {d}',
-    'dl.android.t': 'Android TV & Fire TV', 'dl.android.d': 'The app file (APK). Easiest: use Downloader and the address above.',
-    'dl.samsung.t': 'Samsung — installer', 'dl.samsung.d': 'For a Windows PC: unzip and double-click Install-MdluexIPTV.cmd.',
-    'dl.wgt.t': 'Samsung — app file', 'dl.wgt.d': 'For installers like Apps2Samsung (they prepare it for your TV).',
-    'dl.lg.t': 'LG (webOS)', 'dl.lg.d': 'The app package. Easiest: add our list in Homebrew Channel.',
-    'dl.windows.t': 'Windows PC', 'dl.windows.d': 'Windows 10 / 11: unzip and open MdluexIPTV.exe.',
-    'dl.get': 'Download', 'dl.size': '{s} MB', 'dl.version': 'Version {v} · released {d}',
-    'dl.fail': "Couldn't reach GitHub right now — open the releases page directly.", 'dl.open': 'Open the releases page'
+  var EN_DYN = {
+    'install.on': 'Install on {name}', 'show': 'Show steps', 'below': 'Steps below ↓',
+    'dl.version': 'Always the newest release, straight from GitHub. Version {v} · released {d}', 'dl.get': 'Download ↓', 'dl.size': '{s} MB',
+    'dl.fail': "Couldn't reach GitHub just now.", 'dl.open': 'Open the releases page', 'copied': 'Copied'
+  };
+  var AR_DYN = {
+    'install.on': 'التثبيت على {name}', 'show': 'اعرض الخطوات', 'below': 'الخطوات بالأسفل ↓',
+    'dl.version': 'دائمًا أحدث إصدار، مباشرة من GitHub. الإصدار {v} · صدر {d}', 'dl.get': 'تحميل ↓', 'dl.size': '{s} ميجابايت',
+    'dl.fail': 'تعذّر الوصول إلى GitHub الآن.', 'dl.open': 'افتح صفحة الإصدارات', 'copied': 'تم النسخ'
   };
 
-  var lang = html.lang === 'ar' ? 'ar' : 'en';
-  var originals = {};
+  var lang = html.lang === 'ar' ? 'ar' : 'en', originals = {}, origAlt = {}, origAria = {};
   function t(key, vars) {
-    var s = (lang === 'ar' ? AR[key] : null) || EN[key] || originals[key] || key;
+    var s = (lang === 'ar' ? AR_DYN[key] : EN_DYN[key]) || key;
     if (vars) Object.keys(vars).forEach(function (k) { s = s.split('{' + k + '}').join(vars[k]); });
     return s;
   }
+  function L(o) { return lang === 'ar' && o.ar ? o.ar : o.en; }   // a text in both languages
+
+  /* ---------- devices and their steps ---------- */
+  var IMG = 'img/steps/';
+  var playlist = { img: 'tv-playlist', en: ['Add your playlist', 'Open Mdluex IPTV and type the server, username and password your IPTV provider gave you — or scan the code to type them on your phone.'],
+    ar: ['أضف قائمتك', 'افتح Mdluex IPTV واكتب السيرفر واسم المستخدم وكلمة المرور التي أعطاك إياها مزوّد IPTV — أو امسح الرمز لتكتبها من موبايلك.'],
+    alt: 'The Add IPTV playlist window with the server address field focused' };
+  var code = { img: 'tv-code', en: ['Type 2805086 and press Go', 'Open Downloader, type the code with the remote and press Go. The newest version downloads by itself.'],
+    ar: ['اكتب 2805086 واضغط Go', 'افتح Downloader واكتب الرقم بالريموت واضغط Go. أحدث إصدار يُحمَّل وحده.'], alt: 'Downloader with 2805086 typed and the Go button' };
+  var inst = { img: 'tv-install', en: ['Install, then Open', 'Choose Install. When it finishes, choose Open — Mdluex IPTV is now in your apps.'],
+    ar: ['ثبّت ثم افتح', 'اختر Install. وعند الانتهاء اختر Open — أصبح Mdluex IPTV ضمن تطبيقاتك.'], alt: 'The Install window for Mdluex IPTV with Install focused' };
+  var EASY = '#2f8a55', MID = '#b8790f', HARD = '#b8462f';
+  var DEVICES = [
+    { id: 'firetv', logo: 'os-amazonfiretv.svg', bar: 28, color: EASY,
+      name: { en: 'Amazon Fire TV' }, models: { en: 'Stick, Cube, Fire TV smart TVs', ar: 'ستيك، Cube، شاشات Fire TV' },
+      time: { en: 'About 5 min', ar: 'حوالي 5 دقائق' }, first: { en: 'Downloader, then type 2805086.', ar: 'Downloader ثم اكتب 2805086.' },
+      steps: [
+        { img: 'firetv-1', en: ['Get Downloader', 'On the Fire TV, open Find, search for Downloader and choose Get.'], ar: ['ثبّت Downloader', 'على Fire TV افتح Find وابحث عن Downloader واختر Get.'], alt: 'The Fire TV store with Downloader found and Get focused' },
+        { img: 'firetv-2', en: ['Let Downloader install apps', 'Settings › My Fire TV › Developer options › Install unknown apps › turn on Downloader.'], ar: ['اسمح لـ Downloader بتثبيت التطبيقات', 'الإعدادات › My Fire TV › Developer options › Install unknown apps › فعّل Downloader.'], alt: 'Fire TV settings: Install unknown apps, Downloader on' },
+        code, inst, playlist] },
+    { id: 'android', logo: 'os-android.svg', bar: 28, color: EASY,
+      name: { en: 'Android TV / Google TV' }, models: { en: 'Chromecast, Shield, Sony, TCL, Hisense…', ar: 'Chromecast، Shield، سوني، TCL، هايسنس…' },
+      time: { en: 'About 5 min', ar: 'حوالي 5 دقائق' }, first: { en: 'Same as Fire TV: Downloader and 2805086.', ar: 'مثل Fire TV: تطبيق Downloader والرقم 2805086.' },
+      steps: [
+        { img: 'android-1', en: ['Get Downloader', 'Open Google Play on the TV, search for Downloader and choose Install.'], ar: ['ثبّت Downloader', 'افتح Google Play على الشاشة وابحث عن Downloader واختر Install.'], alt: 'Google Play with Downloader found and Install focused' },
+        { img: 'android-2', en: ['Let Downloader install apps', 'Settings › Apps › Security & restrictions › Unknown sources › turn on Downloader.'], ar: ['اسمح لـ Downloader بتثبيت التطبيقات', 'الإعدادات › التطبيقات › الأمان والقيود › مصادر غير معروفة › فعّل Downloader.'], alt: 'Android TV settings: Unknown sources, Downloader on' },
+        code, inst, playlist] },
+    { id: 'samsung', logo: 'os-samsung.svg', bar: 56, color: MID,
+      name: { en: 'Samsung', ar: 'سامسونج' }, models: { en: 'Smart TVs from 2018 on', ar: 'الشاشات الذكية من 2018 وأحدث' },
+      time: { en: 'Phone or PC, once', ar: 'موبايل أو كمبيوتر مرة واحدة' }, first: { en: 'Developer Mode, then Apps2Samsung.', ar: 'وضع المطوّر ثم Apps2Samsung.' },
+      steps: [
+        { img: 'samsung-1', en: ['Open Developer Mode', 'On the TV open Apps, then press 1 2 3 4 5 on the remote. Switch Developer mode On.'], ar: ['افتح وضع المطوّر', 'على الشاشة افتح Apps ثم اضغط 1 2 3 4 5 على الريموت، وشغّل Developer mode.'], alt: 'The Samsung Apps screen with the keys 1 2 3 4 5' },
+        { img: 'samsung-2', en: ['Type your phone’s or PC’s address', 'In Host PC IP, type the address of the phone or computer you use next. Then turn the TV off and on.'], ar: ['اكتب عنوان موبايلك أو كمبيوترك', 'في Host PC IP اكتب عنوان الموبايل أو الكمبيوتر الذي ستستخدمه، ثم أطفئ الشاشة وشغّلها.'], alt: 'The Developer mode window with the switch on and a Host PC IP' },
+        { img: 'samsung-3', en: ['Install with Apps2Samsung', 'Get Apps2Samsung (Windows, Mac, Linux, Android or iPhone), find Mdluex IPTV and choose Install.'], ar: ['ثبّت بـ Apps2Samsung', 'حمّل Apps2Samsung (ويندوز أو ماك أو لينكس أو أندرويد أو آيفون)، وابحث عن Mdluex IPTV واختر Install.'], alt: 'Apps2Samsung on a phone with Mdluex IPTV and Install', link: 'https://github.com/Apps2Samsung/Apps2Samsung/releases/latest' },
+        playlist] },
+    { id: 'lg', logo: 'os-lg.svg', bar: 84, color: HARD,
+      name: { en: 'LG', ar: 'إل جي' }, models: { en: 'webOS 6 and newer (2021+)', ar: 'webOS 6 وأحدث (2021 فما بعد)' },
+      time: { en: 'A PC, once', ar: 'كمبيوتر مرة واحدة' }, first: { en: 'Homebrew Channel, then add our list.', ar: 'Homebrew Channel ثم أضف قائمتنا.' },
+      steps: [
+        { img: 'lg-1', en: ['Turn on Developer Mode', 'Install Developer Mode from the LG Content Store, sign in with an LG account and switch Dev Mode Status on.'], ar: ['شغّل وضع المطوّر', 'ثبّت Developer Mode من متجر LG، وسجّل الدخول بحساب LG، وفعّل Dev Mode Status.'], alt: 'The LG Developer Mode app with Dev Mode Status on' },
+        { img: 'lg-2', en: ['Install the Homebrew Channel', 'On a PC on the same Wi-Fi, webOS Dev Manager connects to the TV and installs the Homebrew Channel.'], ar: ['ثبّت Homebrew Channel', 'من كمبيوتر على نفس الواي فاي، يتصل webOS Dev Manager بالشاشة ويثبّت Homebrew Channel.'], alt: 'webOS Dev Manager on a PC with the TV connected', link: 'https://github.com/webosbrew/dev-manager-desktop/releases/latest' },
+        { img: 'lg-3', en: ['Add our list', 'In the Homebrew Channel open Settings › Add repository and type mdluex.github.io/mdluex-iptv/lg/apps.json'], ar: ['أضف قائمتنا', 'في Homebrew Channel افتح Settings › Add repository واكتب mdluex.github.io/mdluex-iptv/lg/apps.json'], alt: 'Homebrew Channel settings with our list address typed' },
+        { img: 'lg-4', en: ['Install Mdluex IPTV', 'Find Mdluex IPTV in the list and install it. New versions arrive there too.'], ar: ['ثبّت Mdluex IPTV', 'ابحث عن Mdluex IPTV في القائمة وثبّته. الإصدارات الجديدة تصل هناك أيضًا.'], alt: 'The Homebrew Channel list with Mdluex IPTV and Install' },
+        playlist] },
+    { id: 'windows', logo: 'os-pc.svg', bar: 18, color: EASY,
+      name: { en: 'Windows PC', ar: 'كمبيوتر ويندوز' }, models: { en: 'Windows 10 and 11', ar: 'ويندوز 10 و11' },
+      time: { en: 'About 2 min', ar: 'حوالي دقيقتين' }, first: { en: 'Download, unzip, open MdluexIPTV.exe.', ar: 'حمّل وفك الضغط وافتح MdluexIPTV.exe.' },
+      steps: [
+        { img: 'win-1', en: ['Download the Windows file', 'A .zip of about 40 MB with the app and FFmpeg inside.'], ar: ['حمّل ملف ويندوز', 'ملف ‎.zip حجمه حوالي 40 ميجابايت وبداخله التطبيق وFFmpeg.'], alt: 'This site with Download for Windows focused', win: true },
+        { img: 'win-2', en: ['Unzip it', 'Right-click the file, choose Extract All… and keep the folder, for example in Documents.'], ar: ['فك الضغط', 'اضغط بالزر الأيمن على الملف واختر Extract All… واحفظ المجلد، مثلًا في المستندات.'], alt: 'The zip with the menu item Extract All highlighted' },
+        { img: 'win-3', en: ['Open MdluexIPTV.exe', 'The first time Windows may say it protected your PC: click More info, then Run anyway.'], ar: ['افتح MdluexIPTV.exe', 'في أول مرة قد يقول ويندوز إنه حمى جهازك: اضغط More info ثم Run anyway.'], alt: 'Windows protected your PC, with Run anyway highlighted' },
+        playlist] }
+  ];
+  var current = 'firetv', winUrl = 'https://github.com/' + REPO + '/releases/latest';
+  var devBox = document.getElementById('devices'), stepsBox = document.getElementById('steps');
+  function esc(s) { return String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;'); }
+  function renderDevices() {
+    devBox.innerHTML = DEVICES.map(function (d) {
+      var on = d.id === current;
+      return '<button type="button" role="tab" class="dev" id="tab-' + d.id + '" aria-controls="stepsPanel" aria-selected="' + on + '" data-id="' + d.id + '">' +
+        '<span class="dev-logo"><img src="img/' + d.logo + '" alt="" width="28" height="28"></span>' +
+        '<span class="dev-name"><b>' + esc(L(d.name)) + '</b><small>' + esc(L(d.models)) + '</small></span>' +
+        '<span class="dev-time"><i style="width:' + d.bar + 'px;background:' + d.color + '"></i>' + esc(L(d.time)) + '</span>' +
+        '<span class="dev-step">' + esc(L(d.first)) + '</span>' +
+        '<span class="dev-go">' + esc(on ? t('below') : t('show')) + '</span></button>';
+    }).join('');
+  }
+  function renderSteps() {
+    var d = DEVICES.filter(function (x) { return x.id === current; })[0];
+    document.getElementById('stepsT').textContent = t('install.on', { name: L(d.name) });
+    document.getElementById('stepsPanel').setAttribute('aria-labelledby', 'tab-' + d.id);
+    stepsBox.innerHTML = d.steps.map(function (s, i) {
+      var txt = lang === 'ar' && s.ar ? s.ar : s.en;
+      var body = esc(txt[1]).replace(/(mdluex\.github\.io\/mdluex-iptv\/lg\/apps\.json|2805086|MdluexIPTV\.exe)/g, '<code dir="ltr">$1</code>');
+      var link = s.win ? ' <a href="' + esc(winUrl) + '">' + (lang === 'ar' ? 'تحميل' : 'Download') + '</a>'
+        : s.link ? ' <a href="' + esc(s.link) + '" target="_blank" rel="noopener">' + (lang === 'ar' ? 'الرابط' : 'Get it') + '</a>' : '';
+      return '<li><img src="' + IMG + s.img + '.svg" alt="' + esc(s.alt) + '" width="480" height="300" loading="lazy">' +
+        '<span class="step-t"><span>' + (i + 1) + '</span><span>' + esc(txt[0]) + '</span></span><p>' + body + link + '</p></li>';
+    }).join('');
+  }
+  devBox.addEventListener('click', function (e) {
+    var b = e.target.closest && e.target.closest('.dev');
+    if (!b) return;
+    current = b.getAttribute('data-id');
+    renderDevices(); renderSteps();
+    try { history.replaceState(null, '', '#' + current); } catch (x) {}
+    document.getElementById('tab-' + current).focus();
+  });
+  // arrow keys move between the device rows (a tab list)
+  devBox.addEventListener('keydown', function (e) {
+    if (e.key !== 'ArrowDown' && e.key !== 'ArrowUp') return;
+    var ids = DEVICES.map(function (d) { return d.id; }), i = ids.indexOf(current);
+    i = (i + (e.key === 'ArrowDown' ? 1 : ids.length - 1)) % ids.length;
+    e.preventDefault(); current = ids[i]; renderDevices(); renderSteps(); document.getElementById('tab-' + current).focus();
+  });
+  var fromHash = (location.hash || '').slice(1);
+  if (DEVICES.some(function (d) { return d.id === fromHash; })) current = fromHash;
+
+  /* ---------- downloads: always the newest release ---------- */
+  var release = null, failed = false;
+  var KINDS = [
+    { test: /-android\.apk$/i, logo: 'os-android.svg', en: 'Android TV & Fire TV', ar: 'Android TV و Fire TV' },
+    { test: /^MdluexIPTV-v[\d.]+\.zip$/i, logo: 'os-samsung.svg', en: 'Samsung installer', ar: 'برنامج تثبيت سامسونج' },
+    { test: /^MdluexIPTV-v[\d.]+\.wgt$/i, logo: 'os-samsung.svg', en: 'Samsung app file', ar: 'ملف تطبيق سامسونج' },
+    { test: /-lg-webos\.ipk$/i, logo: 'os-lg.svg', en: 'LG (webOS)', ar: 'إل جي (webOS)' },
+    { test: /^MdluexIPTV-v[\d.]+-windows\.zip$/i, logo: 'os-pc.svg', en: 'Windows PC', ar: 'كمبيوتر ويندوز' }
+  ];
+  function niceDate(iso) {
+    try { return new Date(iso).toLocaleDateString(lang === 'ar' ? 'ar-EG' : 'en-GB', { day: 'numeric', month: 'long', year: 'numeric' }); } catch (e) { return String(iso).slice(0, 10); }
+  }
+  function renderRelease(r) {
+    var v = String(r.tag_name || '').replace(/^v/, '');
+    document.getElementById('relInfo').textContent = t('dl.version', { v: v, d: niceDate(r.published_at) });
+    if (r.html_url) document.getElementById('notesLink').href = r.html_url;
+    var box = document.getElementById('downloads'), out = '';
+    (r.assets || []).forEach(function (a) {
+      if (/^MdluexIPTV-v[\d.]+-windows\.zip$/i.test(a.name)) winUrl = a.browser_download_url;
+      if (/^MdluexIPTV-Server-v[\d.]+-windows\.zip$/i.test(a.name)) document.getElementById('srvDl').href = a.browser_download_url;
+    });
+    KINDS.forEach(function (k) {
+      var a = (r.assets || []).filter(function (x) { return k.test.test(x.name); })[0];
+      if (!a) return;
+      out += '<a class="file" href="' + esc(a.browser_download_url) + '"><img src="img/' + k.logo + '" alt="" width="26" height="26"><b>' + esc(lang === 'ar' ? k.ar : k.en) +
+        '</b><small dir="ltr">' + esc(a.name) + ' · ' + esc(t('dl.size', { s: (a.size / 1048576).toFixed(1) })) + '</small><span>' + esc(t('dl.get')) + '</span></a>';
+    });
+    box.innerHTML = out;
+    if (current === 'windows') renderSteps();
+  }
+  function renderFail() {
+    document.getElementById('relInfo').textContent = t('dl.fail');
+    document.getElementById('downloads').innerHTML = '<a class="file" href="https://github.com/' + REPO + '/releases/latest" target="_blank" rel="noopener"><b>' + esc(t('dl.open')) + '</b><span>GitHub →</span></a>';
+  }
+  fetch('https://api.github.com/repos/' + REPO + '/releases/latest', { headers: { Accept: 'application/vnd.github+json' } })
+    .then(function (r) { if (!r.ok) throw new Error(r.status); return r.json(); })
+    .then(function (r) { release = r; renderRelease(r); })
+    .catch(function () { failed = true; renderFail(); });
+
+  /* ---------- language ---------- */
   function applyLang() {
     html.lang = lang; html.dir = lang === 'ar' ? 'rtl' : 'ltr';
     document.querySelectorAll('[data-t]').forEach(function (el) {
       var k = el.getAttribute('data-t');
       if (!(k in originals)) originals[k] = el.textContent;
-      el.textContent = lang === 'ar' ? (AR[k] || originals[k]) : (EN[k] || originals[k]);
+      el.textContent = lang === 'ar' ? (AR[k] || originals[k]) : originals[k];
     });
-    document.title = lang === 'ar' ? 'Mdluex IPTV — ثبّته على شاشتك' : 'Mdluex IPTV — Install on your TV';
+    document.querySelectorAll('[data-t-alt]').forEach(function (el) {
+      var k = el.getAttribute('data-t-alt');
+      if (!(k in origAlt)) origAlt[k] = el.alt;
+      el.alt = lang === 'ar' ? (AR[k] || origAlt[k]) : origAlt[k];
+    });
+    document.querySelectorAll('[data-t-aria]').forEach(function (el) {
+      var k = el.getAttribute('data-t-aria');
+      if (!(k in origAria)) origAria[k] = el.getAttribute('aria-label');
+      el.setAttribute('aria-label', lang === 'ar' ? (AR[k] || origAria[k]) : origAria[k]);
+    });
+    document.getElementById('langBtn').lang = lang === 'ar' ? 'en' : 'ar';
+    document.title = lang === 'ar' ? 'Mdluex IPTV — اشتراكك على الشاشة الكبيرة' : 'Mdluex IPTV — your IPTV on the big screen';
+    renderDevices(); renderSteps();
     if (release) renderRelease(release); else if (failed) renderFail();
   }
   document.getElementById('langBtn').addEventListener('click', function () {
@@ -154,103 +228,16 @@
     try { localStorage.setItem('mdx-theme', dark ? 'dark' : 'light'); } catch (e) {}
   });
 
-  /* ---------- which TV: show its guide ---------- */
-  var cards = document.querySelectorAll('.pick-card');
-  function showGuide(id, scroll) {
-    cards.forEach(function (c) { var on = c.getAttribute('data-guide') === id; c.classList.toggle('active', on); c.setAttribute('aria-selected', on); });
-    document.querySelectorAll('.guide').forEach(function (g) { g.classList.toggle('show', g.id === 'guide-' + id); });
-    if (scroll) document.getElementById('guides').scrollIntoView({ behavior: 'smooth', block: 'start' });
-    try { history.replaceState(null, '', '#' + id); } catch (e) {}
-  }
-  cards.forEach(function (c) { c.addEventListener('click', function () { showGuide(c.getAttribute('data-guide'), true); }); });
-  var fromHash = (location.hash || '').slice(1);
-  showGuide(['firetv', 'android', 'samsung', 'lg', 'windows'].indexOf(fromHash) >= 0 ? fromHash : 'firetv', false);
-
-  /* ---------- copy buttons ---------- */
+  /* ---------- copy the Downloader code ---------- */
   var toastEl = document.getElementById('toast'), toastT;
   function toast(msg) { toastEl.textContent = msg; toastEl.classList.add('show'); clearTimeout(toastT); toastT = setTimeout(function () { toastEl.classList.remove('show'); }, 1800); }
-  document.querySelectorAll('.copy').forEach(function (b) {
+  document.querySelectorAll('[data-copy]').forEach(function (b) {
     b.addEventListener('click', function () {
       var text = b.getAttribute('data-copy');
-      var done = function () { toast(t('copied')); };
-      if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(text).then(done, done);
-      else { var ta = document.createElement('textarea'); ta.value = text; document.body.appendChild(ta); ta.select(); try { document.execCommand('copy'); } catch (e) {} ta.remove(); done(); }
+      var done = function () { toast(t('copied') + ' · ' + text); };
+      if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(text).then(done, done); else done();
     });
   });
 
-  /* ---------- downloads: always the newest release ---------- */
-  var release = null, failed = false;
-  var KINDS = [
-    { test: /-android\.apk$/i, key: 'android', icon: 'ico-android.svg' },
-    { test: /^MdluexIPTV-v[\d.]+\.zip$/i, key: 'samsung', icon: 'ico-samsung.svg' },
-    { test: /^MdluexIPTV-v[\d.]+\.wgt$/i, key: 'wgt', icon: 'ico-samsung.svg' },
-    { test: /-lg-webos\.ipk$/i, key: 'lg', icon: 'ico-lg.svg' },
-    { test: /^MdluexIPTV-v[\d.]+-windows\.zip$/i, key: 'windows', icon: 'ico-pc.svg' }
-  ];
-  function niceDate(iso) {
-    try { return new Date(iso).toLocaleDateString(lang === 'ar' ? 'ar-EG' : 'en-GB', { day: 'numeric', month: 'long', year: 'numeric' }); } catch (e) { return iso.slice(0, 10); }
-  }
-  function renderRelease(r) {
-    var v = String(r.tag_name || '').replace(/^v/, ''), d = niceDate(r.published_at);
-    document.getElementById('heroVersion').textContent = t('hero.version', { v: v, d: d });
-    document.getElementById('relInfo').textContent = t('dl.version', { v: v, d: d });
-    // direct links for the Windows guide and the server section (the newest files)
-    (r.assets || []).forEach(function (a) {
-      if (/^MdluexIPTV-v[\d.]+-windows\.zip$/i.test(a.name)) { var w = document.getElementById('winDl'); if (w) w.href = a.browser_download_url; }
-      if (/^MdluexIPTV-Server-v[\d.]+-windows\.zip$/i.test(a.name)) { var s = document.getElementById('srvDl'); if (s) s.href = a.browser_download_url; }
-    });
-    var box = document.getElementById('downloads');
-    box.innerHTML = '';
-    KINDS.forEach(function (k) {
-      var a = (r.assets || []).filter(function (x) { return k.test.test(x.name); })[0];
-      if (!a) return;
-      var card = document.createElement('div');
-      card.className = 'dl-card';
-      card.innerHTML = '<div class="dl-ico"><img alt="" src="img/' + k.icon + '"></div><strong></strong><small></small><span class="meta"></span>' +
-        '<a class="btn primary" rel="noopener"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M12 4v11m0 0-4.5-4.5M12 15l4.5-4.5M5 20h14"/></svg><span></span></a>';
-      card.querySelector('strong').textContent = t('dl.' + k.key + '.t');
-      card.querySelector('small').textContent = t('dl.' + k.key + '.d');
-      card.querySelector('.meta').textContent = a.name + ' · ' + t('dl.size', { s: (a.size / 1048576).toFixed(1) });
-      var btn = card.querySelector('a');
-      btn.href = a.browser_download_url;
-      btn.querySelector('span').textContent = t('dl.get');
-      box.appendChild(card);
-    });
-  }
-  function renderFail() {
-    document.getElementById('heroVersion').textContent = '';
-    var box = document.getElementById('downloads');
-    box.innerHTML = '<div class="dl-card" style="grid-column:1/-1"><strong></strong><a class="btn primary" target="_blank" rel="noopener" href="https://github.com/' + REPO + '/releases/latest"></a></div>';
-    box.querySelector('strong').textContent = t('dl.fail');
-    box.querySelector('a').textContent = t('dl.open');
-  }
-  fetch('https://api.github.com/repos/' + REPO + '/releases/latest', { headers: { Accept: 'application/vnd.github+json' } })
-    .then(function (r) { if (!r.ok) throw new Error(r.status); return r.json(); })
-    .then(function (r) { release = r; renderRelease(r); })
-    .catch(function () { failed = true; renderFail(); });
-
   applyLang();
-})();
-
-/* the demo video in the TV picture: plays muted and looping by itself; with "reduce motion" it waits for a click.
-   If the video can't play (no connection, old browser), the home screen picture is shown instead. */
-(function () {
-  var v = document.getElementById('tvDemo'), play = document.getElementById('tvPlay');
-  if (!v) return;
-  function fallback() {
-    if (!v.parentNode) return;
-    var img = document.createElement('img');
-    img.src = 'screens/home.png'; img.alt = 'Mdluex IPTV home screen';
-    v.parentNode.replaceChild(img, v); play.hidden = true;
-  }
-  if (typeof v.play !== 'function' || (v.canPlayType && !v.canPlayType('video/mp4'))) { fallback(); return; }
-  var calm = window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches;
-  function start() { var p = v.play(); if (p && p.catch) p.catch(function () { play.hidden = false; }); }
-  v.addEventListener('error', fallback);
-  v.addEventListener('play', function () { play.hidden = true; });
-  v.addEventListener('pause', function () { play.hidden = false; });
-  v.addEventListener('click', function () { if (v.paused) start(); else v.pause(); });
-  play.addEventListener('click', start);
-  play.hidden = !calm;
-  if (!calm) start();
 })();
