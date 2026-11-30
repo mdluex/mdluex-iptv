@@ -110,7 +110,7 @@ html[lang="ar"] h2 { line-height: 1.45; letter-spacing: 0; }
 .two { display: grid; grid-template-columns: 1fr 1fr; gap: 48px; align-items: center; }
 
 /* ---------- pick your TV ---------- */
-.pick { display: grid; grid-template-columns: repeat(4, 1fr); gap: 16px; margin-top: 30px; }
+.pick { display: grid; grid-template-columns: repeat(5, 1fr); gap: 16px; margin-top: 30px; }
 .pick-card { text-align: start; background: var(--panel); border: 2px solid var(--line); border-radius: var(--radius); padding: 22px 20px; display: flex; flex-direction: column; gap: 6px; cursor: pointer; color: var(--text); font: inherit; box-shadow: var(--shadow); transition: border-color .15s ease, transform .15s ease; }
 .pick-card:hover { transform: translateY(-3px); border-color: color-mix(in srgb, var(--accent) 45%, var(--line)); }
 .pick-card.active { border-color: var(--accent); box-shadow: 0 0 0 4px var(--soft), var(--shadow); }
@@ -159,7 +159,7 @@ html[lang="ar"] h2 { line-height: 1.45; letter-spacing: 0; }
 .mini.big { font-size: 18px; gap: 10px; margin: 18px 0; color: var(--text); }
 
 /* ---------- downloads ---------- */
-.downloads { display: grid; grid-template-columns: repeat(4, 1fr); gap: 16px; margin-top: 26px; }
+.downloads { display: grid; grid-template-columns: repeat(5, 1fr); gap: 16px; margin-top: 26px; }
 .dl-card { background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); padding: 20px; display: flex; flex-direction: column; gap: 8px; box-shadow: var(--shadow); min-height: 190px; }
 .dl-card .dl-ico { width: 44px; height: 44px; border-radius: 12px; background: var(--panel2); display: grid; place-items: center; }
 .dl-card .dl-ico img { width: 28px; height: 28px; }

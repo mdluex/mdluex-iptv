@@ -144,6 +144,12 @@
             <small data-t="pick.lg">webOS 6 and newer (2021+)</small>
             <span class="badge hard" data-t="level.hard">Needs a PC once</span>
           </button>
+          <button class="pick-card" data-guide="windows" role="tab" type="button">
+            <span class="pick-ico"><img src="img/ico-pc.svg" alt=""></span>
+            <strong data-t="pick.windows.t">Windows PC</strong>
+            <small data-t="pick.windows">Windows 10 and 11 — laptops and desktops</small>
+            <span class="badge easy" data-t="level.easy">Easy</span>
+          </button>
         </div>
       </div>
     </section>
@@ -319,6 +325,44 @@
             </ol>
           </details>
         </article>
+
+        <!-- Windows PC -->
+        <article class="guide" id="guide-windows">
+          <h2><span data-t="g.title">Install on</span> Windows PC</h2>
+          <p class="guide-intro" data-t="win.intro">The same app on your computer, with mouse controls. It plays every IPTV format (TS, MKV, HEVC, AC3 sound…) through the FFmpeg that comes with it.</p>
+          <ol class="steps">
+            <li class="step">
+              <div class="step-art"><img src="img/step-pc-download.svg" alt=""></div>
+              <div class="step-text">
+                <h3 data-t="win.1.t">Download the Windows file</h3>
+                <p data-t="win.1.p">It's a .zip of about 40 MB with the app and FFmpeg inside.</p>
+                <p><a class="btn primary" id="winDl" href="https://github.com/mdluex/mdluex-iptv/releases/latest" rel="noopener" data-t="win.1.btn">Download for Windows</a></p>
+              </div>
+            </li>
+            <li class="step">
+              <div class="step-art"><img src="img/step-pc-unzip.svg" alt=""></div>
+              <div class="step-text">
+                <h3 data-t="win.2.t">Unzip it</h3>
+                <p data-t="win.2.p">Right-click the downloaded file, choose “Extract All…” and pick a place to keep it, for example Documents.</p>
+              </div>
+            </li>
+            <li class="step">
+              <div class="step-art"><img src="img/step-pc-open.svg" alt=""></div>
+              <div class="step-text">
+                <h3 data-t="win.3.t">Open MdluexIPTV.exe</h3>
+                <p data-t="win.3.p">The first time, Windows may show “Windows protected your PC” because the app is new: click “More info”, then “Run anyway”. Keep ffmpeg.exe in the same folder.</p>
+              </div>
+            </li>
+            <li class="step">
+              <div class="step-art"><img src="img/step-playlist.svg" alt=""></div>
+              <div class="step-text">
+                <h3 data-t="win.4.t">Add your playlist</h3>
+                <p data-t="win.4.p">It opens in full screen: Esc leaves full screen, F11 or a double click switches it. Right-click any poster or channel for its options.</p>
+              </div>
+            </li>
+          </ol>
+          <p class="guide-intro" data-t="win.req">Needs Windows 10 or 11 with the Microsoft Edge WebView2 Runtime (already part of Windows 11 and updated Windows 10).</p>
+        </article>
       </div>
     </section>
 
@@ -392,7 +436,7 @@
           <div class="feat"><span class="feat-ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3 4 6v6c0 4.5 3.4 8.2 8 9 4.6-.8 8-4.5 8-9V6z"/><path d="m9 12 2 2 4-4"/></svg></span><h3 data-t="srv.free.t">Free for personal use</h3><p data-t="srv.free.p">For your own media at home. Running a paid service with it needs written permission.</p></div>
         </div>
         <div class="srv-actions">
-          <a class="btn primary" href="https://github.com/mdluex/mdluex-iptv/releases/download/v1.5.6/MdluexIPTV-Server-v1.2.0-windows.zip" data-t="srv.dl">Download for Windows (43 MB)</a>
+          <a class="btn primary" id="srvDl" href="https://github.com/mdluex/mdluex-iptv/releases/download/v1.6.4/MdluexIPTV-Server-v1.3.0-windows.zip" data-t="srv.dl">Download for Windows (43 MB)</a>
           <a class="btn ghost" href="https://github.com/mdluex/mdluex-iptv/blob/main/server/README.md" target="_blank" rel="noopener" data-t="srv.guide">Setup guide</a>
         </div>
       </div>

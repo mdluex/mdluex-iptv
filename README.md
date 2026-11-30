@@ -42,6 +42,7 @@ Pick your TV:
 | **Android TV / Google TV** (Chromecast, Shield, Mi Box, Sony, TCL, Hisense…) | Easy — about 5 minutes | [Android TV](#androidtv) |
 | **Samsung** (2018 and newer) | Medium — needs a phone or computer once | [Samsung](#samsung) |
 | **LG** (2021 and newer, webOS 6+) | Harder — needs a computer once | [LG](#lg) |
+| **Windows PC** (Windows 10 and 11) | Easy — unzip and open | [Windows](#windows) |
 
 <a id="firetv"></a>
 ### Amazon Fire TV
@@ -148,6 +149,20 @@ called **Homebrew Channel**. You set this up once; after that, installing and up
 3. In webOS Dev Manager open **Apps**, choose to install a package file (`.ipk`) and pick that file. Do the same with
    each new version to update.
 </details>
+
+<a id="windows"></a>
+### Windows PC
+The same app on your computer, with mouse controls. It plays every IPTV format (TS, MKV, HEVC, AC3 sound…) through the
+FFmpeg that comes with it.
+
+1. Download **`MdluexIPTV-vX.Y.Z-windows.zip`** from the [latest release](https://github.com/mdluex/mdluex-iptv/releases/latest).
+2. Right-click it → **Extract All…** and keep the folder somewhere (for example Documents).
+3. Open **`MdluexIPTV.exe`**. The first time, Windows may say *"Windows protected your PC"* because the app is new:
+   click **More info** → **Run anyway**. Keep `ffmpeg.exe` in the same folder.
+4. Add your playlist. It opens in full screen: **Esc** leaves full screen, **F11** or a double click switches it.
+   Right-click a poster or channel for its options.
+
+Needs Windows 10 or 11 with the Microsoft Edge WebView2 Runtime (part of Windows 11 and updated Windows 10).
 
 <a id="first-time"></a>
 ## First time: add your subscription

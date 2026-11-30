@@ -81,6 +81,14 @@
     'dl.samsung.t': 'سامسونج — برنامج التثبيت', 'dl.samsung.d': 'لكمبيوتر ويندوز: فك الضغط واضغط مرتين على Install-MdluexIPTV.cmd.',
     'dl.wgt.t': 'سامسونج — ملف التطبيق', 'dl.wgt.d': 'لبرامج التثبيت مثل Apps2Samsung (التي تجهّزه لشاشتك).',
     'dl.lg.t': 'إل جي (webOS)', 'dl.lg.d': 'حزمة التطبيق. الأسهل: أضف قائمتنا في Homebrew Channel.',
+    'dl.windows.t': 'كمبيوتر ويندوز', 'dl.windows.d': 'ويندوز 10 / 11: فك الضغط وافتح MdluexIPTV.exe.',
+    'pick.windows.t': 'كمبيوتر ويندوز', 'pick.windows': 'ويندوز 10 و11 — لابتوب أو كمبيوتر مكتبي',
+    'win.intro': 'نفس التطبيق على كمبيوترك مع تحكم بالماوس. يشغّل كل صيغ IPTV (TS وMKV وHEVC وصوت AC3…) عن طريق FFmpeg المرفق معه.',
+    'win.1.t': 'حمّل ملف ويندوز', 'win.1.p': 'ملف ‎.zip حجمه حوالي 40 ميجابايت وبداخله التطبيق وFFmpeg.', 'win.1.btn': 'تحميل لويندوز',
+    'win.2.t': 'فك الضغط', 'win.2.p': 'اضغط بزر الماوس الأيمن على الملف واختر «Extract All…» (استخراج الكل) واختر مكانًا تحفظه فيه، مثل المستندات.',
+    'win.3.t': 'افتح MdluexIPTV.exe', 'win.3.p': 'في أول مرة قد يظهر «Windows protected your PC» لأن التطبيق جديد: اضغط «More info» ثم «Run anyway». اترك ffmpeg.exe في نفس المجلد.',
+    'win.4.t': 'أضف قائمتك', 'win.4.p': 'يفتح بملء الشاشة: Esc للخروج من ملء الشاشة، وF11 أو النقر المزدوج للتبديل. اضغط بالزر الأيمن على أي بوستر أو قناة لخياراته.',
+    'win.req': 'يحتاج ويندوز 10 أو 11 مع Microsoft Edge WebView2 Runtime (موجود بالفعل في ويندوز 11 وويندوز 10 المحدّث).',
     'dl.get': 'تحميل', 'dl.size': '{s} م.ب', 'dl.version': 'الإصدار {v} · صدر {d}', 'dl.fail': 'تعذّر الوصول إلى GitHub الآن — افتح صفحة الإصدارات مباشرة.', 'dl.open': 'افتح صفحة الإصدارات',
     'feat.eyebrow': 'ماذا بالداخل', 'feat.title': 'كل شيء في تطبيق واحد',
     'feat.live.t': 'القنوات المباشرة', 'feat.live.p': 'شعارات القنوات، ودليل البرامج لما يُعرض الآن والتالي، والمفضلة وآخر ما شاهدت.',
@@ -111,6 +119,7 @@
     'dl.samsung.t': 'Samsung — installer', 'dl.samsung.d': 'For a Windows PC: unzip and double-click Install-MdluexIPTV.cmd.',
     'dl.wgt.t': 'Samsung — app file', 'dl.wgt.d': 'For installers like Apps2Samsung (they prepare it for your TV).',
     'dl.lg.t': 'LG (webOS)', 'dl.lg.d': 'The app package. Easiest: add our list in Homebrew Channel.',
+    'dl.windows.t': 'Windows PC', 'dl.windows.d': 'Windows 10 / 11: unzip and open MdluexIPTV.exe.',
     'dl.get': 'Download', 'dl.size': '{s} MB', 'dl.version': 'Version {v} · released {d}',
     'dl.fail': "Couldn't reach GitHub right now — open the releases page directly.", 'dl.open': 'Open the releases page'
   };
@@ -155,7 +164,7 @@
   }
   cards.forEach(function (c) { c.addEventListener('click', function () { showGuide(c.getAttribute('data-guide'), true); }); });
   var fromHash = (location.hash || '').slice(1);
-  showGuide(['firetv', 'android', 'samsung', 'lg'].indexOf(fromHash) >= 0 ? fromHash : 'firetv', false);
+  showGuide(['firetv', 'android', 'samsung', 'lg', 'windows'].indexOf(fromHash) >= 0 ? fromHash : 'firetv', false);
 
   /* ---------- copy buttons ---------- */
   var toastEl = document.getElementById('toast'), toastT;
@@ -175,7 +184,8 @@
     { test: /-android\.apk$/i, key: 'android', icon: 'ico-android.svg' },
     { test: /^MdluexIPTV-v[\d.]+\.zip$/i, key: 'samsung', icon: 'ico-samsung.svg' },
     { test: /^MdluexIPTV-v[\d.]+\.wgt$/i, key: 'wgt', icon: 'ico-samsung.svg' },
-    { test: /-lg-webos\.ipk$/i, key: 'lg', icon: 'ico-lg.svg' }
+    { test: /-lg-webos\.ipk$/i, key: 'lg', icon: 'ico-lg.svg' },
+    { test: /^MdluexIPTV-v[\d.]+-windows\.zip$/i, key: 'windows', icon: 'ico-pc.svg' }
   ];
   function niceDate(iso) {
     try { return new Date(iso).toLocaleDateString(lang === 'ar' ? 'ar-EG' : 'en-GB', { day: 'numeric', month: 'long', year: 'numeric' }); } catch (e) { return iso.slice(0, 10); }
@@ -184,6 +194,11 @@
     var v = String(r.tag_name || '').replace(/^v/, ''), d = niceDate(r.published_at);
     document.getElementById('heroVersion').textContent = t('hero.version', { v: v, d: d });
     document.getElementById('relInfo').textContent = t('dl.version', { v: v, d: d });
+    // direct links for the Windows guide and the server section (the newest files)
+    (r.assets || []).forEach(function (a) {
+      if (/^MdluexIPTV-v[\d.]+-windows\.zip$/i.test(a.name)) { var w = document.getElementById('winDl'); if (w) w.href = a.browser_download_url; }
+      if (/^MdluexIPTV-Server-v[\d.]+-windows\.zip$/i.test(a.name)) { var s = document.getElementById('srvDl'); if (s) s.href = a.browser_download_url; }
+    });
     var box = document.getElementById('downloads');
     box.innerHTML = '';
     KINDS.forEach(function (k) {
