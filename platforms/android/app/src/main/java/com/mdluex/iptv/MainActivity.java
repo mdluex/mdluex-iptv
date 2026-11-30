@@ -226,6 +226,36 @@ public class MainActivity extends Activity {
 
     /* ------------------------------------------------------------------ native player */
 
+    /** Requests the shared app can't make itself (a Stalker portal needs a Cookie header, which web pages may not
+     *  send). Runs on a background thread; the answer goes to window.__mdxHttp(id, status, body). */
+    private final java.util.concurrent.ExecutorService net = java.util.concurrent.Executors.newFixedThreadPool(4);
+    private void httpRequest(String id, String url, String headersJson, int timeoutMs) {
+        net.execute(() -> {
+            int status = 0; String body = "";
+            java.net.HttpURLConnection c = null;
+            try {
+                c = (java.net.HttpURLConnection) new java.net.URL(url).openConnection();
+                c.setConnectTimeout(Math.min(timeoutMs, 15000)); c.setReadTimeout(timeoutMs);
+                c.setInstanceFollowRedirects(true);
+                JSONObject h = new JSONObject(headersJson == null || headersJson.isEmpty() ? "{}" : headersJson);
+                java.util.Iterator<String> keys = h.keys();
+                while (keys.hasNext()) { String k = keys.next(); c.setRequestProperty(k, h.optString(k)); }
+                status = c.getResponseCode();
+                java.io.InputStream in = status >= 400 ? c.getErrorStream() : c.getInputStream();
+                if (in != null) {
+                    java.io.ByteArrayOutputStream out = new java.io.ByteArrayOutputStream();
+                    byte[] buf = new byte[16384]; int n; long total = 0;
+                    while ((n = in.read(buf)) > 0) { out.write(buf, 0, n); total += n; if (total > 40L * 1024 * 1024) break; }
+                    in.close();
+                    body = out.toString("UTF-8");
+                }
+            } catch (Exception e) { status = 0; body = ""; }
+            finally { if (c != null) c.disconnect(); }
+            final String js = "window.__mdxHttp&&__mdxHttp(" + JSONObject.quote(id) + "," + status + "," + JSONObject.quote(body) + ")";
+            main.post(() -> web.evaluateJavascript(js, null));
+        });
+    }
+
     private void js(String event, Object value) {
         String v = value instanceof String ? JSONObject.quote((String) value) : String.valueOf(value);
         main.post(() -> web.evaluateJavascript("window.__mdxNative&&__mdxNative('" + event + "'," + v + ")", null));
@@ -459,6 +489,7 @@ public class MainActivity extends Activity {
                 else if (player == null) getWindow().clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
             });
         }
+        @JavascriptInterface public void http(String id, String url, String headersJson, double timeoutMs) { httpRequest(id, url, headersJson, (int) timeoutMs); }
         @JavascriptInterface public void openUrl(String url) {
             main.post(() -> {
                 try { startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(url))); } catch (Exception ignored) { }

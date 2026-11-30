@@ -351,11 +351,19 @@ var Player = (function () {
     });
   }
 
-  var impl = null;
+  var impl = null, resolveTok = 0;
   return {
     on: function (handlers) { cb = handlers || {}; },
     open: function (url, opts) {
       opts = opts || {};
+      var api = typeof App !== 'undefined' && App.api, self = this, my = ++resolveTok;
+      if (api && api.needsResolve && api.needsResolve(url)) {
+        if (impl) { impl.stop(); impl = null; }
+        emit('buffering', true);
+        api.resolve(url).then(function (real) { if (my === resolveTok) self.open(real, opts); },
+          function (e) { if (my === resolveTok) { emit('buffering', false); emit('error', (e && e.message) || T('Could not open the stream ({0})', '')); } });
+        return;
+      }
       if (impl) impl.stop();
       impl = /^demo:/.test(url) ? SIM : hasAV() ? AV : hasNative() ? NATIVE : H5;
       openWithQuality(url, opts, opts.startMs || 0);
@@ -391,7 +399,7 @@ var Player = (function () {
     seek: function (ms) { if (impl) impl.seek(ms); },
     time: function () { return impl ? impl.time() : 0; },
     duration: function () { return impl ? impl.duration() : 0; },
-    stop: function () { Q.tok++; if (impl) impl.stop(); impl = null; },
+    stop: function () { Q.tok++; resolveTok++; if (impl) impl.stop(); impl = null; },
     tracks: function () { return impl ? impl.tracks() : { audio: [], text: [] }; },
     selectTrack: function (t, i) { if (impl) impl.selectTrack(t, i); },
     setAspect: function (m) { if (impl) impl.setAspect(m); },

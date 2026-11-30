@@ -710,7 +710,7 @@
       }
       function pvStart(ch, box) {
         pvStop();
-        if (!pvOn) return;
+        if (!pvOn || (api && api.isStalker)) return;   // portals make each play address on request: no hover previews
         var my = pvTok;
         pvTimer = setTimeout(function () {
           if (!box.isConnected || my !== pvTok) return;
@@ -1347,20 +1347,32 @@
       } else outer.style.width = '1100px';
       box.appendChild(h('h2', { text: T(existing ? 'Edit playlist' : 'Add IPTV playlist') }));
       /* two kinds of server, kept apart: an online IPTV provider, or a Mdluex IPTV Server at home (found by itself) */
-      var mode = isHomeAddress(pl.server) ? 'home' : 'cloud';
+      var mode = pl.type === 'stalker' ? 'stalker' : isHomeAddress(pl.server) ? 'home' : 'cloud';
+      var stalkerOk = typeof Stalker !== 'undefined' && Stalker.supported();
       var modeBar = h('div', { class: 'seasons pl-mode', 'data-zone': 'plmode' });
       var intro = h('p');
       box.appendChild(modeBar); box.appendChild(intro);
-      var fields = {}, findBtn = null;
+      var fields = {}, labels = {}, rows = {}, findBtn = null, actions = null;
       function setMode(m2) {
         mode = m2;
         Array.prototype.forEach.call(modeBar.children, function (c) { c.classList.toggle('active', c.dataset.mode === mode); });
-        intro.textContent = T(mode === 'home' ? 'Your own Mdluex IPTV Server on this network: press Find my server, then type one of its accounts.' : 'Enter the Xtream login your IPTV provider gave you. Press OK on a box to type.');
+        var st = mode === 'stalker';
+        intro.textContent = T(mode === 'home' ? 'Your own Mdluex IPTV Server on this network: press Find my server, then type one of its accounts.'
+          : !st ? 'Enter the Xtream login your IPTV provider gave you. Press OK on a box to type.'
+          : stalkerOk ? 'Enter the portal address and the MAC address your provider registered for you.'
+          : 'On this TV, Stalker portals work through Mdluex IPTV Server: add the portal (address and MAC) in the server\'s admin page, then add your server here under "My home server".');
         if (findBtn) findBtn.style.display = mode === 'home' ? '' : 'none';
-        if (fields.server) fields.server.placeholder = mode === 'home' ? 'http://192.168.1.20:8080' : 'http://example.com:8080';
+        if (fields.server) fields.server.placeholder = mode === 'home' ? 'http://192.168.1.20:8080' : st ? 'http://example.com:8080/c/' : 'http://example.com:8080';
+        if (labels.server) labels.server.textContent = T(st ? 'Portal address' : 'Server address');
+        if (labels.username) labels.username.textContent = T(st ? 'MAC address' : 'Username');
+        if (fields.username) fields.username.placeholder = st ? '00:1A:79:12:34:56' : '';
+        if (rows.password) rows.password.style.display = st ? 'none' : '';
+        // Samsung / LG: no form for a portal, only the way through the server
+        ['name', 'server', 'username'].forEach(function (k) { if (rows[k]) rows[k].style.display = st && !stalkerOk ? 'none' : ''; });
+        if (actions) for (var bi = 0; bi < actions.children.length - 1; bi++) actions.children[bi].style.display = st && !stalkerOk ? 'none' : '';   // Save and Test (Cancel stays)
         note.textContent = ''; note.className = 'note';
       }
-      [['cloud', 'IPTV provider'], ['home', 'My home server']].forEach(function (x) {
+      [['cloud', 'IPTV provider'], ['home', 'My home server'], ['stalker', 'Stalker portal (MAC)']].forEach(function (x) {
         modeBar.appendChild(Focus.make(h('div', { class: 'season-tab', text: T(x[1]), data: { mode: x[0] } }), function () { setMode(x[0]); }));
       });
       [['name', 'Name (anything you like)', 'My IPTV'], ['server', 'Server address', 'http://example.com:8080'], ['username', 'Username', ''], ['password', 'Password', '']].forEach(function (f) {
@@ -1375,19 +1387,28 @@
             inp.type = show ? 'text' : 'password';
             eye.textContent = T(show ? 'Hide' : 'Show');
           });
-          box.appendChild(h('div', { class: 'field' }, [h('label', { text: T(f[1]) }), h('div', { class: 'pw-row' }, [inp, eye])]));
+          labels[f[0]] = h('label', { text: T(f[1]) });
+          box.appendChild(rows[f[0]] = h('div', { class: 'field' }, [labels[f[0]], h('div', { class: 'pw-row' }, [inp, eye])]));
         } else if (f[0] === 'server') {
           // a Mdluex IPTV Server at home can be found instead of typed
           var find = findBtn = h('div', { class: 'btn small pw-toggle', text: T('Find my server') });
           Focus.make(find, function () { findServer(function (url) { inp.value = url; Focus.set(fields.username); }); });
-          box.appendChild(h('div', { class: 'field' }, [h('label', { text: T(f[1]) }), h('div', { class: 'pw-row' }, [inp, find])]));
-        } else box.appendChild(h('div', { class: 'field' }, [h('label', { text: T(f[1]) }), inp]));
+          labels[f[0]] = h('label', { text: T(f[1]) });
+          box.appendChild(rows[f[0]] = h('div', { class: 'field' }, [labels[f[0]], h('div', { class: 'pw-row' }, [inp, find])]));
+        } else {
+          labels[f[0]] = h('label', { text: T(f[1]) });
+          box.appendChild(rows[f[0]] = h('div', { class: 'field' }, [labels[f[0]], inp]));
+        }
       });
       fields.name.setAttribute('data-autofocus', '1');
       var note = h('div', { class: 'note' });
       box.appendChild(note);
       setMode(mode);
       function read() {
+        if (mode === 'stalker') {
+          var mac = Stalker.normalizeMac(fields.username.value);
+          return { id: pl.id, type: 'stalker', name: fields.name.value.trim() || 'My IPTV', server: Api.normalizeServer(fields.server.value), username: mac, mac: mac, password: '' };
+        }
         return { id: pl.id, name: fields.name.value.trim() || 'My IPTV', server: Api.normalizeServer(fields.server.value), username: fields.username.value.trim(), password: fields.password.value };
       }
       function test(d) {
@@ -1410,7 +1431,7 @@
           return false;
         });
       }
-      var rowEl = h('div', { class: 'btn-row' });
+      var rowEl = actions = h('div', { class: 'btn-row' });
       var saveBtn = Focus.make(h('div', { class: 'btn primary', text: T('Save') }), function () {
         var d = read();
         if (!d.server || !d.username) { note.className = 'note bad'; note.textContent = T('Server address and username are required.'); return; }
@@ -1424,6 +1445,7 @@
       rowEl.appendChild(saveBtn);
       rowEl.appendChild(Focus.make(h('div', { class: 'btn', text: T('Test connection') }), function () { var d = read(); if (d.server) test(d); }));
       rowEl.appendChild(Focus.make(h('div', { class: 'btn', text: T('Cancel') }), function () { m.close(); }));
+      setMode(mode);
       box.appendChild(rowEl);
       box.appendChild(legalNotice(true));
       if (qrSide) {

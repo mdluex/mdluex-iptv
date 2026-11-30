@@ -272,7 +272,7 @@ var Api = (function () {
   Demo.prototype.movieUrl = function (id) { return 'demo://movie/' + id; };
   Demo.prototype.episodeUrl = function (id) { return 'demo://episode/' + id; };
 
-  function create(pl) { return pl && pl.demo ? new Demo() : new Xtream(pl); }
+  function create(pl) { return pl && pl.demo ? new Demo() : pl && pl.type === 'stalker' && typeof Stalker !== 'undefined' ? new Stalker.Portal(pl) : new Xtream(pl); }
 
   return { create: create, ApiError: ApiError, normalizeServer: normalizeServer };
 })();
