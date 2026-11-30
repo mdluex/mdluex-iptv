@@ -52,7 +52,7 @@
       var im = h('img', { alt: '' });
       im.onerror = function () { im.remove(); };
       // the poster from the device's own store when it was seen before (Cache), else downloaded once and kept
-      Cache.image(o.img, function (src, release) { if (release) im.onload = release; im.src = src; });
+      Cache.image(o.img, function (src) { im.src = src; });
       c.appendChild(im);
     }
     if (showsCaption) c.appendChild(h('div', { class: 'cap', dir: 'auto' }, [o.title || '', o.sub ? h('small', { text: o.sub }) : null]));

@@ -86,9 +86,20 @@ var Cache = (function () {
   }
   /* image(url, show): show(src) gets a picture address to use — the saved copy when there is one, otherwise it is
      downloaded once and saved. If the picture's server does not let the app keep it, show(url) loads it normally. */
+  /* Posters shown in this session stay ready in memory (address -> local picture), so going back to a page draws
+     them at once instead of looking them up again. Up to MEM_MAX; the oldest are let go after that. */
+  var MEM_MAX = 500, mem = {}, memOrder = [], pending = {};
+  function remember(url, o) {
+    mem[url] = o; memOrder.push(url);
+    if (memOrder.length > MEM_MAX) { var old = memOrder.shift(); if (mem[old] && mem[old] !== o) { try { URL.revokeObjectURL(mem[old]); } catch (e) {} } delete mem[old]; }
+  }
   function image(url, show) {
     if (!url || /^(data|blob):/.test(url) || broken[url]) { show(url); return; }
-    queue.push(function () {
+    if (mem[url]) { show(mem[url]); return; }                     // seen in this session: right away
+    if (pending[url]) { pending[url].push(show); return; }        // already on its way: share it
+    pending[url] = [show];
+    // newest first: the page on screen now goes before pages already left
+    queue.unshift(function () {
       return tx('img', 'readonly', function (s) { return s.get(url); }).then(function (r) {
         if (r && r.b) {
           // remember it was used, so busy pictures are kept (at most once a day)
@@ -98,8 +109,12 @@ var Cache = (function () {
         return fromNet(url);
       }).then(function (b) {
         var o = URL.createObjectURL(b);
-        show(o, function () { try { URL.revokeObjectURL(o); } catch (e) {} });
-      }, function () { broken[url] = 1; show(url); });
+        remember(url, o);
+        return o;
+      }, function () { broken[url] = 1; return url; }).then(function (src) {
+        var list = pending[url] || []; delete pending[url];
+        list.forEach(function (fn) { try { fn(src); } catch (e) {} });
+      });
     });
     pump();
   }
