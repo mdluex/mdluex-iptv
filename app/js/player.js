@@ -165,8 +165,9 @@ var Player = (function () {
           onsubtitlechange: function (dur, text) { emit('subtitle', text); },
           ondrmevent: function () {}
         });
-        try { av.setBufferingParam('PLAYER_BUFFER_FOR_PLAY', 'PLAYER_BUFFER_SIZE_IN_SECOND', 4); } catch (e) {}
-        try { av.setBufferingParam('PLAYER_BUFFER_FOR_RESUME', 'PLAYER_BUFFER_SIZE_IN_SECOND', 6); } catch (e) {}
+        // no buffer sizes of our own: with small ones (4 s / 6 s) the TV restarts as soon as a little has arrived, and on
+        // a server that sends barely faster than the video plays that meant a pause every few seconds (measured: 45
+        // pauses in 90 s); the TV's own default gave 2
         emit('buffering', true);
         av.prepareAsync(function () {
           emit('buffering', false);
