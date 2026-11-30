@@ -508,7 +508,7 @@ var Quran = (function () {
         [['OK', T('Play / Pause')], ['▲ ▼', T('Previous · next verse')], ['◀ ▶', T('Next · previous surah')], [Platform.colorKeys ? 'INFO' : T(Platform.menuKey), T('Options')]]
           .forEach(function (x) { hints.appendChild(h('div', { class: 'hint' }, [h('span', { class: 'key', text: x[0] }), h('span', { text: x[1] })])); });
         var barEl = h('div', { class: 'quran-bar' }, [btn, h('div', { class: 'meta' }, [where, who]), prog, tm, hints]);
-        if (Platform.touch) {   // on a touchscreen the key hints become buttons
+        if (Platform.touch || Platform.name === 'pc') {   // on a touchscreen or a PC (mouse) the key hints become buttons
           hints.innerHTML = '';
           [['▲', function () { self._goAyah(-1); }], ['▼', function () { self._goAyah(1); }], ['◀', function () { self._turn(1); }], ['▶', function () { self._turn(-1); }], ['☰', function () { self._options(); }]].forEach(function (x) {
             var b = h('div', { class: 'qtbtn', text: x[0] });
@@ -516,6 +516,10 @@ var Quran = (function () {
             hints.appendChild(b);
           });
           root.addEventListener('click', function (e) { if (!(e.target.closest && e.target.closest('.focusable'))) showBar(); });
+          if (Platform.name === 'pc') {   // a mouse moving over the page shows the controls
+            var lastMove = 0;
+            root.addEventListener('mousemove', function () { var n = Date.now(); if (n - lastMove > 400) { lastMove = n; showBar(); } }, { passive: true });
+          }
           /* swipes: right / left = next / previous surah (pages turn right-to-left, as in a printed mushaf),
              up / down = next / previous verse */
           var sx = 0, sy = 0, st0 = 0;

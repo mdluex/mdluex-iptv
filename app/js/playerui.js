@@ -57,6 +57,93 @@ var PlayerUI = (function () {
     right: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="m9 5 7 7-7 7"/></svg>',
     close: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"><path d="M6 6l12 12M18 6 6 18"/></svg>'
   };
+  /* ---------- Windows app: mouse controls (a desktop player bar instead of remote-key hints) ----------
+     Buttons answer the mouse only, so the keyboard keeps the TV keys (arrows seek, Enter plays / pauses). */
+  var PC = Platform.name === 'pc';
+  var PC_ICON = {
+    play: '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M7 4.5v15l12.5-7.5z"/></svg>',
+    pause: '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M6 4.5h4v15H6zm8 0h4v15h-4z"/></svg>',
+    back: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M19 12H5m6-7-7 7 7 7"/></svg>',
+    vol: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 9.5h3.5L12 5.5v13l-4.5-4H4z" fill="currentColor"/><path d="M15.5 9a4 4 0 0 1 0 6M18 6.5a7.5 7.5 0 0 1 0 11"/></svg>',
+    mute: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 9.5h3.5L12 5.5v13l-4.5-4H4z" fill="currentColor"/><path d="m16 9.5 5 5m0-5-5 5"/></svg>',
+    subs: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><rect x="3" y="5" width="18" height="14" rx="2.5"/><path d="M7 11.5h3M12.5 11.5h4.5M7 15h7.5M16.5 15H17" stroke-linecap="round"/></svg>'
+  };
+  function pcVideo() { return document.getElementById('html5-player'); }
+  function pcVolume() { var v = Store.settings().volume; return v == null ? 1 : Math.max(0, Math.min(1, +v)); }
+  function pcBtn(icon, title, fn, cls) {
+    var b = h('div', { class: 'pcb' + (cls ? ' ' + cls : ''), html: icon, title: T(title) });
+    b.addEventListener('click', function (e) { e.stopPropagation(); fn(b); if (S) showOsd(); });
+    return b;
+  }
+  function pcPaint() {
+    if (!PC || !S || !S.pcPlay) return;
+    var p = S.paused();
+    S.pcPlay.innerHTML = p ? PC_ICON.play : PC_ICON.pause;
+    S.pcPlay.title = T(p ? 'Play (Space)' : 'Pause (Space)');
+  }
+  function pcControls(kind) {
+    var v = pcVideo();
+    if (v) { v.volume = pcVolume(); v.muted = !!Store.settings().muted; }
+    var left = h('div', { class: 'grp' }), right = h('div', { class: 'grp' });
+    S.pcPlay = pcBtn(PC_ICON.pause, 'Pause (Space)', function () { if (S.kind === 'live') Player.toggle(); else togglePause(); setTimeout(pcPaint, 80); }, 'big');
+    left.appendChild(S.pcPlay);
+    if (kind === 'live') {
+      left.appendChild(pcBtn(TOUCH_ICON.chup, 'Previous channel', function () { zap(-1); }));
+      left.appendChild(pcBtn(TOUCH_ICON.chdown, 'Next channel', function () { zap(1); }));
+    } else {
+      left.appendChild(pcBtn(TOUCH_ICON.back10, 'Back 10 seconds (◀)', function () { jump(-10000); }));
+      left.appendChild(pcBtn(TOUCH_ICON.fwd10, 'Forward 10 seconds (▶)', function () { jump(10000); }));
+    }
+    // volume: mute button and a slider (remembered)
+    var range = h('input', { type: 'range', min: '0', max: '100', step: '1', value: String(Math.round(pcVolume() * 100)), class: 'pc-range' });
+    var muteB = pcBtn(Store.settings().muted ? PC_ICON.mute : PC_ICON.vol, 'Mute', function (b) {
+      var m = !Store.settings().muted; Store.setSetting('muted', m);
+      var vv = pcVideo(); if (vv) vv.muted = m;
+      b.innerHTML = m ? PC_ICON.mute : PC_ICON.vol;
+    });
+    range.addEventListener('input', function () {
+      var val = +range.value / 100, vv = pcVideo();
+      Store.setSetting('volume', val);
+      if (vv) { vv.volume = val; if (val > 0 && vv.muted) { vv.muted = false; Store.setSetting('muted', false); muteB.innerHTML = PC_ICON.vol; } }
+      showOsd();
+    });
+    range.addEventListener('click', function (e) { e.stopPropagation(); });
+    left.appendChild(h('div', { class: 'pc-vol' }, [muteB, range]));
+    if (kind === 'live') {
+      right.appendChild(pcBtn(TOUCH_ICON.list, 'Channel list', function () { openZap(); }));
+      right.appendChild(pcBtn(TOUCH_ICON.fav, 'Favourite', function () { toggleLiveFav(); }));
+    }
+    right.appendChild(pcBtn(PC_ICON.subs, 'Audio, subtitles and more', function () { optionsMenu(); }));
+    if (window.MdxPC && MdxPC.button) right.appendChild(MdxPC.button());
+    setTimeout(pcPaint, 0);
+    return h('div', { class: 'pc-ctl' }, [left, right]);
+  }
+  function pcBack() { return pcBtn(PC_ICON.back, 'Back', function () { exit(); }, 'pc-back'); }
+  if (PC) {
+    // Space plays / pauses
+    document.addEventListener('keydown', function (e) {
+      if (!S || e.keyCode !== 32 || !layer || layer.classList.contains('hidden')) return;
+      if (e.target && /^(INPUT|TEXTAREA)$/.test(e.target.tagName)) return;
+      e.preventDefault(); e.stopPropagation();
+      if (S.kind === 'live') Player.toggle(); else togglePause();
+      showOsd(); setTimeout(pcPaint, 80);
+    }, true);
+    // one click on the picture plays / pauses (a double click is full screen, so wait a moment to tell them apart)
+    var clickT = null;
+    document.addEventListener('click', function (e) {
+      if (!S || !layer || layer.classList.contains('hidden') || !layer.contains(e.target)) return;
+      if (e.target.closest && e.target.closest('.pcb, .pc-ctl, .osd-bar, .osd-eps, .ep-panel, .zap-list, .focusable, .fs-btn, .modal')) return;
+      if (S.kind === 'yt') return;
+      clearTimeout(clickT);
+      clickT = setTimeout(function () {
+        if (!S) return;
+        if (S.kind === 'live') Player.toggle(); else togglePause();
+        showOsd(); setTimeout(pcPaint, 80);
+      }, 260);
+    });
+    document.addEventListener('dblclick', function () { clearTimeout(clickT); });
+  }
+
   function touchControls(list) {
     var box = h('div', { class: 'touch-ctl' });
     list.forEach(function (x) {
@@ -105,7 +192,7 @@ var PlayerUI = (function () {
   /* ---------- OSD ---------- */
   function showOsd(ms) {
     if (!S) return;
-    osd.classList.remove('off'); updateBar();
+    osd.classList.remove('off'); updateBar(); pcPaint();
     clearTimeout(hideTimer);
     if (ms !== 0) hideTimer = setTimeout(function () {
       if (S && !S.paused() && S.seekPending == null && !S.blocking) osd.classList.add('off');
@@ -144,6 +231,7 @@ var PlayerUI = (function () {
     }
     var center = h('div', { class: 'osd-center hidden' });
     osd.appendChild(top); osd.appendChild(center); osd.appendChild(bottom);
+    if (PC) { hints.style.display = 'none'; bottom.appendChild(pcControls('vod')); osd.appendChild(pcBack()); }
     if (Platform.touch) {
       hints.style.display = 'none';
       osd.appendChild(touchControls([['close', exit], ['back10', function () { jump(-10000); }], ['playpause', togglePause], ['fwd10', function () { jump(10000); }], ['more', optionsMenu]]));
@@ -216,6 +304,7 @@ var PlayerUI = (function () {
     });
     bottom.appendChild(hints);
     osd.appendChild(top); osd.appendChild(bottom);
+    if (PC) { hints.style.display = 'none'; bottom.appendChild(pcControls('live')); osd.appendChild(pcBack()); }
     if (Platform.touch) {
       hints.style.display = 'none';
       osd.appendChild(touchControls([['close', exit], ['chup', function () { zap(-1); }], ['playpause', function () { Player.toggle(); }], ['chdown', function () { zap(1); }], ['list', openZap], ['fav', toggleLiveFav]]));
