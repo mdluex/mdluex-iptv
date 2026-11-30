@@ -142,8 +142,16 @@ if (Platform.name === 'pc') {
   MdxPC.setFull = function (on) {
     MdxPC.full = !!on;
     MdxPC.send(on ? 'fullscreen:on' : 'fullscreen:off');
-    var b = document.getElementById('fs-btn');
-    if (b) { b.innerHTML = FS_ICON[on ? 'leave' : 'enter']; b.title = on ? 'Exit full screen (Esc)' : 'Full screen (F11)'; }
+    Array.prototype.forEach.call(document.querySelectorAll('.fs-btn'), function (b) { paint(b); });
+  };
+  function paint(b) { b.innerHTML = FS_ICON[MdxPC.full ? 'leave' : 'enter']; b.title = MdxPC.full ? 'Exit full screen (Esc)' : 'Full screen (F11)'; }
+  /* a full screen button (the top bar has one; the player's controls add their own next to their clock) */
+  MdxPC.button = function () {
+    var b = document.createElement('div');
+    b.className = 'fs-btn';
+    b.onclick = function (e) { e.stopPropagation(); MdxPC.setFull(!MdxPC.full); };
+    paint(b);
+    return b;
   };
   document.addEventListener('keydown', function (e) {
     var toggle = e.keyCode === 122 || (e.keyCode === 13 && e.altKey);
@@ -152,16 +160,21 @@ if (Platform.name === 'pc') {
       MdxPC.setFull(toggle ? !MdxPC.full : false);
     }
   }, true);
+  // a double click on the video or an empty spot switches full screen (not on buttons, cards or text boxes)
+  document.addEventListener('dblclick', function (e) {
+    var t = e.target;
+    if (t && t.closest && t.closest('.focusable, input, textarea, select, a, .fs-btn, .btn, .card, .set-row, .menu-item')) return;
+    if (window.getSelection) { try { window.getSelection().removeAllRanges(); } catch (x) {} }
+    MdxPC.setFull(!MdxPC.full);
+  });
   // the full screen button, right of the clock
   (function addButton() {
     var right = document.getElementById('top-right');
     if (!right) { document.addEventListener('DOMContentLoaded', addButton); return; }
     if (document.getElementById('fs-btn')) return;
-    var b = document.createElement('div');
+    var b = MdxPC.button();
     b.id = 'fs-btn';
-    b.onclick = function () { MdxPC.setFull(!MdxPC.full); };
     right.appendChild(b);
-    b.innerHTML = FS_ICON.leave; b.title = 'Exit full screen (Esc)';
   })();
 }
 document.documentElement.className += ' platform-' + Platform.name + (Platform.fireTV ? ' platform-firetv' : '') + (Platform.touch ? ' touch' : '') + (Platform.phone ? ' phone' : '');

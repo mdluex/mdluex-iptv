@@ -115,7 +115,7 @@ var PlayerUI = (function () {
     osd.innerHTML = '';
     var top = h('div', { class: 'osd-top' }, [
       h('div', {}, [h('div', { class: 't', text: S.title, dir: 'auto' }), S.sub ? h('div', { class: 's', text: S.sub, dir: 'auto' }) : null]),
-      h('div', { class: 'clock', text: fmtClock() })]);
+      clockRow()]);
     var fill = h('div', { class: 'fill' }), knob = h('div', { class: 'knob' }), tip = h('div', { class: 'seek-tip hidden' });
     var bar = h('div', { class: 'osd-bar' }, [fill, knob, tip]);
     var tCur = h('span'), tLeft = h('span');
@@ -192,6 +192,11 @@ var PlayerUI = (function () {
     S.ui.cTimer = setTimeout(function () { if (S && S.ui && !S.paused()) S.ui.center.classList.add('hidden'); }, 800);
   }
 
+  /* the clock at the top right of the controls; on the Windows app with the full screen button beside it */
+  function clockRow() {
+    var c = h('div', { class: 'clock', text: fmtClock() });
+    return Platform.name === 'pc' && window.MdxPC && MdxPC.button ? h('div', { class: 'clock-row' }, [c, MdxPC.button()]) : c;
+  }
   function buildLiveOsd(epg) {
     osd.innerHTML = '';
     var ch = S.channel;
@@ -199,7 +204,7 @@ var PlayerUI = (function () {
     var now = epg && epg[0], next = epg && epg[1];
     if (now) info.appendChild(h('div', { class: 'now', text: T('Now: {0}', now.title), dir: 'auto' }));
     if (next) info.appendChild(h('div', { class: 'next', text: T('{0}  Next: {1}', fmtClock(new Date(next.start)), next.title), dir: 'auto' }));
-    var top = h('div', { class: 'osd-top' }, [h('div'), h('div', { class: 'clock', text: fmtClock() })]);
+    var top = h('div', { class: 'osd-top' }, [h('div'), clockRow()]);
     var row = h('div', { class: 'osd-live' }, [
       h('div', { class: 'num', text: ch.num ? String(ch.num) : '' }),
       h('div', { class: 'logo', style: { backgroundImage: ch.icon ? 'url("' + ch.icon + '")' : 'none' } }), info]);
