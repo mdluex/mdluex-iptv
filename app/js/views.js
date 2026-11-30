@@ -268,7 +268,7 @@
       var row = h('div', { class: 'qr-row' });
       codes.forEach(function (c) {
         var cell = h('div', { class: 'qr-cell' }, [h('div', { class: 'qr-box' }, [PhoneLink.qr(c.url, 320)]),
-          h('div', { class: 'qr-label', text: c.label }), h('div', { class: 'qr-url', text: c.url.replace(/^https?:\/\//, '').replace(/\?.*$/, ''), dir: 'ltr' })]);
+          h('div', { class: 'qr-label', text: c.label }), h('div', { class: 'qr-url', text: c.sub || c.url.replace(/^https?:\/\//, '').replace(/\?.*$/, ''), dir: 'ltr' })]);
         if (Platform.touch) Focus.make(cell, function () { openUrl(c.url); });   // phones: tap the code to open it
         row.appendChild(cell);
       });
@@ -293,7 +293,7 @@
         App.toast('Press Subscribe under the video');
       } }]);
   }
-  var DONATE = [{ url: 'https://patreon.com/mdluex', label: 'Patreon' }, { url: 'https://buymeacoffee.com/mdluex', label: 'Buy Me a Coffee' }];
+  var DONATE = [{ url: 'https://patreon.com/mdluex', label: 'Patreon' }, { url: 'https://ipn.eg/S/mdluex/instapay/0lbsYt', label: 'InstaPay', sub: 'mdluex@instapay' }];
   function donate() {
     qrWindow(T('Support Mdluex IPTV'), T('Mdluex IPTV is free. If you enjoy it, you can support it: scan a code with your phone camera.'), DONATE, []);
   }
@@ -1545,7 +1545,7 @@
         });
       }));
       s.appendChild(h('h2', { text: T('Support Mdluex IPTV') }));
-      s.appendChild(setRow('Donate', 'Patreon · Buy Me a Coffee', donate, 'on'));
+      s.appendChild(setRow('Donate', 'Patreon · InstaPay', donate, 'on'));
       s.appendChild(setRow('Subscribe to Mdluex Industries on YouTube', '', function () { subscribe({ id: Channel.CHANNEL_ID, name: 'Mdluex Industries' }, null); }));
       s.appendChild(setRow('About', T('Mdluex IPTV {0} · by Mdluex Industries', Platform.version), function () {}));
       s.appendChild(setRow('Website', 'www.mdluex.com', function () {}));

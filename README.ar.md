@@ -283,7 +283,7 @@ IP الحالي للشاشة وكلمة المرور (Passphrase) بشكل صح�
 
 ## ادعم التطبيق
 تطبيق Mdluex IPTV مجاني وبدون إعلانات. إن أعجبك يمكنك دعمه على **[Patreon](https://patreon.com/mdluex)** أو
-**[Buy Me a Coffee](https://buymeacoffee.com/mdluex)** — وتجد الرابطين أيضًا كرمزَي QR داخل التطبيق في *Settings → Donate*.
+**[InstaPay](https://ipn.eg/S/mdluex/instapay/0lbsYt)** (`mdluex@instapay`، داخل مصر) — وتجد الرابطين أيضًا كرمزَي QR داخل التطبيق في *Settings → Donate*.
 
 ## للمطوّرين
 طريقة بناء التطبيق واختباره ونشره: **[DEVELOPERS.md](DEVELOPERS.md)** (بالإنجليزية).

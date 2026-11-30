@@ -450,9 +450,17 @@ var Quran = (function () {
         /* draw only the verse groups from a screen above to two screens below what is shown */
         var chunkPos = null;
         function measureChunks() { chunkPos = chunks.map(function (c) { var t = c.offsetTop; return [t, t + c.offsetHeight]; }); }
+        /* Each mushaf word is one big glyph of its own; a TV keeps the glyphs it draws in a small cache, and with too
+           many different ones on the page at once it can draw pieces of the wrong glyph (broken letters, black
+           blocks). So only the verse groups on screen, the page sliding in and a small margin are drawn. */
+        var prevSt = null, trimT = null;
         function showWindow(st) {
           if (!chunkPos) measureChunks();
-          var room = scroller.clientHeight || 900, lo = st - room, hi = st + room * 2;
+          var room = scroller.clientHeight || 900, from = prevSt == null ? st : Math.min(st, prevSt), to = prevSt == null ? st : Math.max(st, prevSt);
+          var lo = from - room * 0.25, hi = to + room * 1.25;
+          prevSt = st;
+          // after the slide (0.45 s) only the new page is kept
+          clearTimeout(trimT); if (from !== to) trimT = setTimeout(function () { showWindow(curSt); }, 600);
           chunks.forEach(function (c, i) {
             var on = chunkPos[i][1] >= lo && chunkPos[i][0] <= hi;
             if (c._on !== on) { c._on = on; c.style.visibility = on ? '' : 'hidden'; }
@@ -576,8 +584,14 @@ var Quran = (function () {
           return vs[vs.length - 1];
         }
         var savedAyah = null;
+        var hold = null;   // { from, until }: a verse just chosen with next / previous
         function onTime(ms) {
           if (!timing) return;
+          if (hold) {
+            // the sound has not reached the chosen verse yet (seek in progress, or the highlight's small delay): keep it
+            if ((ms < hold.from - 30 || ms >= hold.to) && Date.now() < hold.until) return;
+            hold = null;
+          }
           var v = verseAt(ms);
           if (!v) { markAyah(0); markWord(null); }
           else {
@@ -599,8 +613,10 @@ var Quran = (function () {
           if (!timing) return;
           var v = timing.verses.filter(function (x) { return x.n === n; })[0];
           if (!v) return;
+          hold = null;
+          onTime(v.from + 1);   // highlight and turn the page now
+          hold = { from: v.from, to: v.to || Infinity, until: Date.now() + 5000 };
           Quran.seek(v.from);
-          onTime(v.from + 1);
           if (Quran.paused()) Quran.toggle();
         }
         function nextSura(dir) {

@@ -282,7 +282,7 @@ Windows with an easy web admin panel. It works with this app and with other IPTV
 
 ## Support the app
 Mdluex IPTV is free and has no ads. If you enjoy it, you can support it on **[Patreon](https://patreon.com/mdluex)** or
-**[Buy Me a Coffee](https://buymeacoffee.com/mdluex)** — the app also shows both as QR codes in *Settings → Donate*.
+**[InstaPay](https://ipn.eg/S/mdluex/instapay/0lbsYt)** (`mdluex@instapay`, Egypt) — the app also shows both as QR codes in *Settings → Donate*.
 
 ## For developers
 How to build, test and release the app: **[DEVELOPERS.md](DEVELOPERS.md)**.

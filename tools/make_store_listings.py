@@ -60,8 +60,10 @@ def main():
             "requirements": {"webosRelease": ">=6.0"},
         }],
     }
-    with open(os.path.join(lg, "apps.json"), "w", encoding="utf-8") as f:
-        json.dump(repo, f, indent=2)
+    # also under the common typo "apps.jason", so a mistyped address in the Homebrew Channel still works
+    for name in ("apps.json", "apps.jason"):
+        with open(os.path.join(lg, name), "w", encoding="utf-8") as f:
+            json.dump(repo, f, indent=2)
     print("Wrote", out, "and docs/lg/apps.json for", tag)
 
 

@@ -790,7 +790,8 @@ var PlayerUI = (function () {
       if (m.state === 1) clearTimeout(yt.readyTimer);
     }
     if (m.ev === 'info') { var w = infoWaiters.splice(0); w.forEach(function (fn) { fn(m); }); }
-    if (m.ev === 'ended') onEnded();
+    // "ended" can arrive when an ad ends: only a real end (the last seconds of the video) closes it
+    if (m.ev === 'ended') { if (yt.d && yt.t < yt.d - 5000) ytSend({ cmd: 'play' }); else onEnded(); }
     if (m.ev === 'error') {
       clearTimeout(yt.readyTimer);
       var why = { 2: 'Invalid video', 5: 'The TV cannot play this video', 100: 'Video not found or private', 101: 'The owner does not allow playing this video in apps', 150: 'The owner does not allow playing this video in apps', 153: 'YouTube rejected the player', 'api-load': 'Could not load the YouTube player' }[m.code] || T('YouTube error {0}', m.code);
