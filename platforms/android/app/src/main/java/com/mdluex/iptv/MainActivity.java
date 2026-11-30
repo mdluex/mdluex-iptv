@@ -52,7 +52,6 @@ import androidx.media3.exoplayer.ExoPlayer;
 import androidx.media3.exoplayer.SeekParameters;
 import androidx.media3.exoplayer.upstream.DefaultBandwidthMeter;
 import androidx.media3.extractor.DefaultExtractorsFactory;
-import androidx.media3.extractor.ts.DefaultTsPayloadReaderFactory;
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory;
 
 import org.json.JSONArray;
@@ -264,25 +263,34 @@ public class MainActivity extends Activity {
         // movies sent as plain .ts / files without an index: still seekable, and the duration is known
         DefaultExtractorsFactory extractors = new DefaultExtractorsFactory()
                 .setConstantBitrateSeekingEnabled(true)
-                .setConstantBitrateSeekingAlwaysEnabled(true)
-                .setTsExtractorFlags(DefaultTsPayloadReaderFactory.FLAG_ALLOW_NON_IDR_KEYFRAMES
-                        | DefaultTsPayloadReaderFactory.FLAG_DETECT_ACCESS_UNITS);
+                .setConstantBitrateSeekingAlwaysEnabled(true);
         player = new ExoPlayer.Builder(this)
                 // if the hardware decoder refuses a stream, try the next one instead of failing
                 .setRenderersFactory(new DefaultRenderersFactory(this).setEnableDecoderFallback(true))
                 .setMediaSourceFactory(new DefaultMediaSourceFactory(new DefaultDataSource.Factory(this, http), extractors))
                 // adaptive streams start at a high quality (not the lowest) and step down only if the line is slow
                 .setBandwidthMeter(new DefaultBandwidthMeter.Builder(this).setInitialBitrateEstimate(12_000_000L).build())
-                // start as soon as 1.5 s is ready, keep up to 50 s ahead for a smooth picture
+                // start when 2.5 s is ready (5 s after a stall), keep up to 50 s ahead for a smooth picture
                 .setLoadControl(new DefaultLoadControl.Builder()
-                        .setBufferDurationsMs(15000, 50000, 1500, 3000)
+                        .setBufferDurationsMs(15000, 50000, 2500, 5000)
                         .setPrioritizeTimeOverSizeThresholds(true).build())
                 .build();
         player.setSeekParameters(live ? SeekParameters.DEFAULT : SeekParameters.CLOSEST_SYNC);   // seeks land at once
+        player.addAnalyticsListener(new androidx.media3.exoplayer.analytics.AnalyticsListener() {
+            long[] under = new long[4]; int ui = 0;
+            @Override public void onAudioSinkError(androidx.media3.exoplayer.analytics.AnalyticsListener.EventTime t, Exception e) { resyncSoon(); }
+            @Override public void onAudioCodecError(androidx.media3.exoplayer.analytics.AnalyticsListener.EventTime t, Exception e) { resyncSoon(); }
+            @Override public void onAudioUnderrun(androidx.media3.exoplayer.analytics.AnalyticsListener.EventTime t, int size, long ms, long since) {
+                long now = android.os.SystemClock.elapsedRealtime();
+                under[ui++ % 4] = now;
+                if (ui >= 4 && now - under[ui % 4] < 10000) { ui = 0; resyncSoon(); }   // 4 underruns in 10 s: audio is stuck
+            }
+        });
         applyMaxHeight();
         player.setVideoSurfaceView(surface);
         MediaItem.Builder item = new MediaItem.Builder().setUri(Uri.parse(url));
         if (url.toLowerCase().contains(".m3u8")) item.setMimeType(MimeTypes.APPLICATION_M3U8);
+        item.setLiveConfiguration(new MediaItem.LiveConfiguration.Builder().setMinPlaybackSpeed(1f).setMaxPlaybackSpeed(1f).build());
         player.addListener(new Player.Listener() {
             boolean readySent = false;
             @Override public void onPlaybackStateChanged(int st) {
@@ -352,6 +360,20 @@ public class MainActivity extends Activity {
         return out.toString();
     }
 
+    private long lastResync = 0;
+    /** Audio stopped or drifted: a seek to the same spot flushes both and starts them together again. */
+    private void resync() {
+        if (player == null) return;
+        if (player.isCurrentMediaItemLive()) player.seekToDefaultPosition();
+        else player.seekTo(Math.max(0, player.getCurrentPosition() - 200));
+    }
+    private void resyncSoon() {
+        long now = android.os.SystemClock.elapsedRealtime();
+        if (now - lastResync < 15000) return;   // at most every 15 s
+        lastResync = now;
+        main.postDelayed(this::resync, 300);
+    }
+
     /** Highest video resolution to play (0 = no limit); kept for the next videos too. */
     private int maxHeight = 0;
     private void applyMaxHeight() {
@@ -396,6 +418,7 @@ public class MainActivity extends Activity {
                 .setTrackTypeDisabled(ttype, false)
                 .setOverrideForType(new TrackSelectionOverride(groups.get(gi).getMediaTrackGroup(), ti))
                 .build());
+        if (ttype == C.TRACK_TYPE_AUDIO) main.postDelayed(this::resync, 500);
     }
 
     /** Called from the shared app's JavaScript as window.MdxNative.* */
@@ -417,6 +440,7 @@ public class MainActivity extends Activity {
             }
             return r[0];
         }
+        @JavascriptInterface public void resync() { main.post(MainActivity.this::resync); }
         @JavascriptInterface public void setMaxHeight(double h) { main.post(() -> { maxHeight = (int) h; applyMaxHeight(); }); }
         @JavascriptInterface public String qualities() {
             final String[] r = {"[]"};

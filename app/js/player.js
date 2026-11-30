@@ -120,7 +120,7 @@ var Player = (function () {
     },
     tok: 0,
     openNow: function (url, startMs, opts, plain) {
-      AV.url = url;
+      AV.url = url; AV.opts = opts;
       var av = webapis.avplay, self = this;
       opts = opts || {};
       // 4K mode: movies and episodes, and live channels named 4K/UHD (some ordinary live streams refuse it)
@@ -202,7 +202,18 @@ var Player = (function () {
         if (type === 'TEXT' && index < 0) { webapis.avplay.setSilentSubtitle(true); emit('subtitle', ''); return; }
         if (type === 'TEXT') webapis.avplay.setSilentSubtitle(false);
         webapis.avplay.setSelectTrack(type, index);
+        // a new audio track on the TV's player can start out of step with the picture: a seek to the same spot lines them up
+        if (type === 'AUDIO') setTimeout(function () { AV.resync(true); }, 400);
       } catch (e) { emit('toast', 'Could not switch track'); }
+    },
+    resync: function (auto) {
+      try {
+        var av = webapis.avplay, st = av.getState();
+        if (st !== 'PLAYING' && st !== 'PAUSED') return;
+        var live = false; try { live = av.getStreamingProperty('IS_LIVE') === '1'; } catch (e) {}
+        if (live || !av.getDuration()) { if (auto) return; var u = AV.url; AV.openNow(u, 0, AV.opts || {}, false); return; }   // live: reopen = in step again
+        av.seekTo(Math.max(0, av.getCurrentTime() - 200), function () {}, function () {});
+      } catch (e) {}
     },
     setAspect: function (mode) {
       var m = { fit: 'PLAYER_DISPLAY_MODE_LETTER_BOX', fill: 'PLAYER_DISPLAY_MODE_FULL_SCREEN', auto: 'PLAYER_DISPLAY_MODE_AUTO_ASPECT_RATIO' }[mode];
@@ -237,7 +248,8 @@ var Player = (function () {
     stop: function () { if (video) { video.pause(); video.removeAttribute('src'); video.load(); video.style.display = 'none'; } },
     tracks: function () { return { audio: [], text: [] }; },
     selectTrack: function () {},
-    setAspect: function (mode) { if (video) video.className = mode === 'fill' ? 'fill' : (mode === 'auto' ? 'cover' : ''); }
+    setAspect: function (mode) { if (video) video.className = mode === 'fill' ? 'fill' : (mode === 'auto' ? 'cover' : ''); },
+    resync: function () { if (video && isFinite(video.duration)) video.currentTime = Math.max(0, video.currentTime - 0.2); }
   };
 
   /* Some providers' main server only redirects /movie/ and /series/ to the real video server, and often hangs for
@@ -316,7 +328,8 @@ var Player = (function () {
       return { audio: [{ index: 1, label: 'ENGLISH (2ch)' }, { index: 2, label: 'ARABIC (6ch)' }], text: [{ index: 3, label: 'ARABIC' }, { index: 4, label: 'ENGLISH' }], audioCurrent: 1 };
     },
     selectTrack: function () {},
-    setAspect: function () {}
+    setAspect: function () {},
+    resync: function () {}
   };
 
   /* ---------- Android TV: native ExoPlayer behind the (transparent) app page ---------- */
@@ -341,7 +354,8 @@ var Player = (function () {
     stop: function () { try { MdxNative.stop(); } catch (e) {} document.documentElement.classList.remove('native-video'); },
     tracks: function () { try { return JSON.parse(MdxNative.tracks()); } catch (e) { return { audio: [], text: [] }; } },
     selectTrack: function (type, index) { try { MdxNative.selectTrack(type, index); if (type === 'TEXT' && index < 0) emit('subtitle', ''); } catch (e) {} },
-    setAspect: function (mode) { try { MdxNative.setAspect(mode); } catch (e) {} }
+    setAspect: function (mode) { try { MdxNative.setAspect(mode); } catch (e) {} },
+    resync: function () { try { MdxNative.resync(); } catch (e) {} }
   };
 
   /* LG webOS / browsers: audio + subtitle tracks of the HTML5 player when the stream offers them */
@@ -464,6 +478,7 @@ var Player = (function () {
     tracks: function () { return impl ? impl.tracks() : { audio: [], text: [] }; },
     selectTrack: function (t, i) { if (impl) impl.selectTrack(t, i); },
     setAspect: function (m) { if (impl) impl.setAspect(m); },
+    resync: function () { if (impl && impl.resync) impl.resync(); },
     isTV: hasAV
   };
 })();

@@ -218,6 +218,29 @@ var PlayerUI = (function () {
     S.ui = {};
   }
 
+  /* Subtitle text as the stream sends it: <br>, \N (ASS) and real newlines become line breaks; <i>, <b>, <u> are kept;
+     other tags ({\an8}, <font ...>) are dropped; &amp; and friends are decoded. Built as DOM nodes, never as HTML. */
+  var ENT = { amp: '&', lt: '<', gt: '>', quot: '"', apos: "'", nbsp: ' ', lrm: '‎', rlm: '‏' };
+  function decodeEnt(s) {
+    return s.replace(/&(#x?[0-9a-f]+|[a-z]+);/gi, function (all, e) {
+      if (e.charAt(0) === '#') { var n = e.charAt(1).toLowerCase() === 'x' ? parseInt(e.slice(2), 16) : parseInt(e.slice(1), 10); return isFinite(n) && n > 0 ? String.fromCharCode(n) : ''; }
+      return ENT[e.toLowerCase()] != null ? ENT[e.toLowerCase()] : all;
+    });
+  }
+  function subNodes(t, into) {
+    t = String(t).replace(/\r\n?/g, '\n').replace(/<br\s*\/?>/gi, '\n').replace(/\\[Nn]/g, '\n').replace(/\\h/g, ' ').replace(/\{\\[^}]*\}/g, '');
+    var re = /<(\/?)([a-z]+)[^>]*>/gi, m, last = 0, stack = [into];
+    function text(s) { if (s) stack[stack.length - 1].appendChild(document.createTextNode(decodeEnt(s))); }
+    while ((m = re.exec(t))) {
+      text(t.slice(last, m.index)); last = re.lastIndex;
+      var tag = m[2].toLowerCase();
+      if (tag !== 'i' && tag !== 'b' && tag !== 'u') continue;
+      if (!m[1]) { var el = document.createElement(tag); stack[stack.length - 1].appendChild(el); stack.push(el); }
+      else for (var k = stack.length - 1; k > 0; k--) if (stack[k].tagName.toLowerCase() === tag) { stack.length = k; break; }
+    }
+    text(t.slice(last));
+  }
+
   /* ---------- player callbacks ---------- */
   function wire() {
     Player.on({
@@ -234,7 +257,7 @@ var PlayerUI = (function () {
       time: function (t) { if (!S) return; if (t > 0) S.lastPos = t; updateBar(); save(false); maybeShowNextUp(); },
       end: function () { onEnded(); },
       error: function (msg) { onError(msg); },
-      subtitle: function (t) { var b = $('subtitle-box'); b.innerHTML = ''; if (t) b.appendChild(h('span', { text: t, dir: 'auto' })); },
+      subtitle: function (t) { var b = $('subtitle-box'); b.innerHTML = ''; if (t) { var sp = h('span', { dir: 'auto' }); subNodes(t, sp); if (sp.textContent.trim()) b.appendChild(sp); } },
       toast: App.toast
     });
   }
@@ -546,6 +569,7 @@ var PlayerUI = (function () {
     }
     items.push({ head: 'More' });
     if (S.kind !== 'yt') items.push({ label: 'Subtitle style', value: T((SUB_FONTS.filter(function (f) { return f[0] === (Store.settings().subFont || 'standard'); })[0] || SUB_FONTS[0])[1]) + ' · ' + T((SUB_SIZES.filter(function (z) { return z[0] === (Store.settings().subSize || 'm'); })[0] || SUB_SIZES[1])[1]), a: 'substyle' });
+    if (S.kind !== 'yt') items.push({ label: 'Fix audio / picture sync', a: 'resync' });
     items.push({ label: 'Sleep timer', value: sleepTimer ? 'On' : 'Off', a: 'sleep' });
     items.push({ label: 'Restart from beginning', a: 'restart' });
     if (S.kind === 'episode') items.push({ label: 'All episodes', a: 'eplist' });
@@ -559,6 +583,7 @@ var PlayerUI = (function () {
       if (it.a === 'aspect') { S.aspect = it.mode; Player.setAspect(it.mode); savePref('aspect', it.mode); }
       if (it.a === 'quality') { Store.setSetting('maxHeight', it.h); Player.setQuality(it.h); App.toast(T('Quality: {0}', it.h ? it.h + 'p' : T('Auto'))); }
       if (it.a === 'sleep') sleepMenu();
+      if (it.a === 'resync') { Player.resync(); App.toast('Audio and picture lined up again'); }
       if (it.a === 'substyle') { subStyleMenu(); return; }
       if (it.a === 'restart') seekTo(0);
       if (it.a === 'next') playNext();
