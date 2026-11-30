@@ -209,8 +209,8 @@ var Quran = (function () {
       audio.preload = 'auto';
       document.body.appendChild(audio);
       audio.addEventListener('ended', function () { if (listener && listener.ended) listener.ended(); });
-      audio.addEventListener('playing', function () { if (listener && listener.state) listener.state('playing'); });
-      audio.addEventListener('pause', function () { if (listener && listener.state) listener.state('paused'); });
+      audio.addEventListener('playing', function () { Platform.keepAwake(true); if (listener && listener.state) listener.state('playing'); });
+      audio.addEventListener('pause', function () { Platform.keepAwake(false); if (listener && listener.state) listener.state('paused'); });
       audio.addEventListener('waiting', function () { if (listener && listener.state) listener.state('loading'); });
       audio.addEventListener('error', function () { if (listener && listener.error) listener.error(); });
     }
@@ -234,6 +234,7 @@ var Quran = (function () {
   function stop() {
     clearInterval(tick); tick = null; listener = null;
     if (audio) { try { audio.pause(); } catch (e) {} audio.removeAttribute('src'); try { audio.load(); } catch (e) {} }
+    Platform.keepAwake(false);
   }
   function toggle() { if (!audio) return; if (audio.paused) { var p = audio.play(); if (p && p.catch) p.catch(function () {}); } else audio.pause(); }
   function seek(ms) { if (audio) try { audio.currentTime = ms / 1000; } catch (e) {} }

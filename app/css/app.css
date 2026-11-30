@@ -369,6 +369,7 @@ html.phone .legal-note { margin-top: 24px; font-size: 18px; padding: 14px 18px; 
 /* loading animation: ring + label, centred in its screen */
 .loader { position: absolute; top: 0; right: 0; bottom: 0; left: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; pointer-events: none; z-index: 4; }
 .loader .ring { width: 84px; height: 84px; border-radius: 50%; border: 7px solid rgba(255,255,255,.12); border-top-color: var(--accent); border-right-color: var(--accent2); animation: spin .8s linear infinite; }
+.loader.in-flow { position: relative; top: auto; right: auto; bottom: auto; left: auto; width: 100%; min-height: 460px; flex: 0 0 100%; }
 .loader .lbl { margin-top: 22px; font-size: 24px; color: var(--muted); letter-spacing: .02em; animation: ldpulse 1.6s ease-in-out infinite; }
 @keyframes ldpulse { 50% { opacity: .45; } }
 .view-loader { background: transparent; }

@@ -453,6 +453,12 @@ public class MainActivity extends Activity {
         }
         @JavascriptInterface public void selectTrack(String type, double index) { main.post(() -> MainActivity.this.selectTrack(type, (int) index)); }
         @JavascriptInterface public void setAspect(String mode) { main.post(() -> { aspect = mode; layoutSurface(); }); }
+        @JavascriptInterface public void keepAwake(boolean on) {
+            main.post(() -> {
+                if (on) getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+                else if (player == null) getWindow().clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+            });
+        }
         @JavascriptInterface public void openUrl(String url) {
             main.post(() -> {
                 try { startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(url))); } catch (Exception ignored) { }

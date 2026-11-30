@@ -19,6 +19,7 @@ var Platform = (function () {
   /* phones (not tablets) get a bigger layout: the screen is small and held close (see App fit) */
   var phone = touch && (Math.min(window.screen.width, window.screen.height) < 600 || /[?&]phone=1/.test(location.search));
 
+  var awake = false, ssHooked = false;
   /* LG webOS system services (luna://...) without LG's helper library */
   function luna(uri, params, cb) {
     try {
@@ -54,6 +55,26 @@ var Platform = (function () {
           '0', '1', '2', '3', '4', '5', '6', '7', '8', '9'];
         if (tizen.tvinputdevice.registerKeyBatch) tizen.tvinputdevice.registerKeyBatch(keys);
         else keys.forEach(function (k) { try { tizen.tvinputdevice.registerKey(k); } catch (e) {} });
+      } catch (e) {}
+    },
+
+    /* no screen saver while sound plays without a video (the Quran): the TV's player does this itself for videos */
+    keepAwake: function (on) {
+      on = !!on;
+      if (awake === on) return;
+      awake = on;
+      try {
+        if (name === 'tizen' && webapis.appcommon) {
+          var S = webapis.appcommon.AppCommonScreenSaverState;
+          webapis.appcommon.setScreenSaver(on ? S.SCREEN_SAVER_OFF : S.SCREEN_SAVER_ON, function () {}, function () {});
+        } else if (name === 'android' && MdxNative.keepAwake) MdxNative.keepAwake(on);
+        else if (name === 'webos' && on && !ssHooked) {
+          // LG: answer "not now" each time the TV asks whether it may start the screen saver
+          ssHooked = true;
+          luna('luna://com.webos.service.tvpower/power/registerScreenSaverRequest', { subscribe: true, clientName: 'com.mdluex.iptv' }, function (r) {
+            if (awake && r && r.timestamp) luna('luna://com.webos.service.tvpower/power/responseScreenSaverRequest', { clientName: 'com.mdluex.iptv', ack: false, timestamp: r.timestamp });
+          });
+        }
       } catch (e) {}
     },
 

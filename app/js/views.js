@@ -24,7 +24,8 @@
   }
   // the initials, laid over the gradient
   function placeholder(t) { return h('span', { class: 'ini', text: initials(t), dir: 'auto' }); }
-  function spinner(text) { return loader(text || 'Loading…'); }
+  /* inside a list that is still empty (search, a category, a channel list): the loader takes its own area */
+  function spinner(text) { var l = loader(text || 'Loading…'); l.className += ' in-flow'; return l; }
   function empty(text) { return h('div', { class: 'empty', text: T(text) }); }
 
   function normMovie(x) { return { id: x.stream_id, name: x.name, icon: x.stream_icon || x.cover, ext: x.container_extension, rating: x.rating, added: Number(x.added || 0), year: x.year || x.releaseDate }; }
