@@ -56,7 +56,9 @@ permission (click **Yes**). It also removes the *block* rule Windows adds when i
 without allowing. If you say no, it tells you how to allow it by hand.
 
 ### Quick start
-1. **Media folders** → add your movies folder and your series folder → **Scan now**.
+1. **Media folders** → add your folders → **Scan now**. A folder can hold movies and series mixed: each video is
+   sorted by itself — an episode by its name (`S01E02`, `1x02`) or its `Season 1` / `الموسم 1` folder, anything else
+   is a movie.
 2. **Settings** → paste a free [TMDB](https://www.themoviedb.org/settings/api) API key for posters & trailers, then scan again.
 3. **Live TV** → add channels or **Import M3U**; **TV guide** → add an XMLTV URL.
 4. **Accounts** → **New account** for each viewer.

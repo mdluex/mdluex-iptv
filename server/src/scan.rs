@@ -28,7 +28,7 @@ static JUNK: Lazy<Regex> = Lazy::new(|| {
 static SXE: Lazy<Regex> = Lazy::new(|| Regex::new(r"(?i)s(\d{1,2})[\s._-]?e(\d{1,3})").unwrap());
 static NXN: Lazy<Regex> = Lazy::new(|| Regex::new(r"(?i)\b(\d{1,2})x(\d{2,3})\b").unwrap());
 static SEASON_DIR: Lazy<Regex> = Lazy::new(|| Regex::new(r"(?i)(?:season|saison|s)[\s._-]*(\d{1,2})").unwrap());
-static EP_ONLY: Lazy<Regex> = Lazy::new(|| Regex::new(r"(?i)(?:e|ep|episode)[\s._-]*(\d{1,3})|^(\d{1,3})\b").unwrap());
+static EP_ONLY: Lazy<Regex> = Lazy::new(|| Regex::new(r"(?i)(?:e|ep|episode|الحلقة|حلقة)[\s._-]*(\d{1,3})|^(\d{1,3})\b").unwrap());
 
 fn is_video(p: &Path) -> bool {
     p.extension().and_then(|e| e.to_str()).map(|e| VIDEO.contains(&e.to_lowercase().as_str())).unwrap_or(false)
@@ -108,11 +108,7 @@ fn scan_folders(st: &State) {
             st.scan.lock().message = format!("Folder not found: {root}");
             continue;
         }
-        if kind == "movie" {
-            scan_movies(st, &rootp, cat);
-        } else {
-            scan_series(st, &rootp, cat);
-        }
+        scan_folder(st, &rootp, &kind, cat);
     }
     // forget files that no longer exist
     let c = st.db.lock();
@@ -136,109 +132,194 @@ fn scan_folders(st: &State) {
     st.scan.lock().removed = removed;
 }
 
-fn scan_movies(st: &State, root: &Path, cat: Option<i64>) {
-    let cat = cat.or_else(|| db::category_id(&st.db.lock(), "movie", "Movies").ok());
+/// A folder named like a season: "Season 1", "S01", "Saison 2", "الموسم 3".
+static SEASON_FOLDER: Lazy<Regex> =
+    Lazy::new(|| Regex::new(r"(?i)^\s*(?:season|saison|series|s|الموسم)[\s._-]*(\d{1,2})\s*$").unwrap());
+
+/// Season and episode for a file of a show (name first, then its "Season N" folder, then a lone number).
+fn season_episode(p: &Path) -> (i64, i64) {
+    let stem = p.file_stem().and_then(|s| s.to_str()).unwrap_or("");
+    if let Some(m) = SXE.captures(stem).or_else(|| NXN.captures(stem)) {
+        return (m[1].parse().unwrap_or(1), m[2].parse().unwrap_or(0));
+    }
+    let season = p
+        .parent()
+        .and_then(|d| d.file_name())
+        .and_then(|n| n.to_str())
+        .and_then(|n| SEASON_DIR.captures(n))
+        .and_then(|m| m[1].parse().ok())
+        .unwrap_or(1);
+    let ep = EP_ONLY
+        .captures(stem)
+        .and_then(|m| m.get(1).or_else(|| m.get(2)))
+        .and_then(|m| m.as_str().parse().ok())
+        .unwrap_or(0);
+    (season, ep)
+}
+
+/// Is this video an episode? "S01E02" / "1x02" in its name, or it sits in a "Season 1" folder.
+fn looks_like_episode(p: &Path) -> bool {
+    let stem = p.file_stem().and_then(|s| s.to_str()).unwrap_or("");
+    SXE.is_match(stem)
+        || NXN.is_match(stem)
+        || p.parent().and_then(|d| d.file_name()).and_then(|n| n.to_str()).map(|n| SEASON_FOLDER.is_match(n)).unwrap_or(false)
+}
+
+struct Show {
+    title: String,
+    year: Option<i64>,
+    art: Option<PathBuf>,
+    files: Vec<PathBuf>,
+}
+
+/// One library folder. Movies and series can be mixed: each video is sorted by itself — an episode (by its name or
+/// its "Season" folder) joins its show, anything else is a movie. In a "series" folder every sub-folder is a show,
+/// as before. The folder's category goes to items of its own kind; the other kind gets the automatic category.
+fn scan_folder(st: &State, root: &Path, kind: &str, cat: Option<i64>) {
+    let movie_cat = (if kind == "movie" { cat } else { None }).or_else(|| db::category_id(&st.db.lock(), "movie", "Movies").ok());
+    let series_cat = (if kind == "series" { cat } else { None }).or_else(|| db::category_id(&st.db.lock(), "series", "Series").ok());
+    let mut shows: std::collections::BTreeMap<String, Show> = Default::default();
+    let mut movies: Vec<(PathBuf, i64)> = vec![];
     for e in walkdir::WalkDir::new(root).into_iter().flatten() {
         let p = e.path();
         if !e.file_type().is_file() || !is_video(p) {
             continue;
         }
         let stem = p.file_stem().and_then(|s| s.to_str()).unwrap_or("");
-        if stem.to_lowercase().contains("sample") || stem.to_lowercase().contains("trailer") {
+        let low = stem.to_lowercase();
+        if low.contains("sample") || low.contains("trailer") {
             continue;
         }
-        let dir = p.parent().unwrap_or(root);
-        // folder named like the movie ("Movie (2020)/file.mkv") gives a cleaner title
-        let raw = if dir != root { dir.file_name().and_then(|s| s.to_str()).unwrap_or(stem) } else { stem };
-        let (title, year) = parse_title(raw);
-        let ext = p.extension().and_then(|e| e.to_str()).unwrap_or("mp4").to_lowercase();
-        let size = e.metadata().map(|m| m.len() as i64).unwrap_or(0);
-        let poster = find_art(dir, Some(stem), &["poster", "folder", "cover"]);
-        let backdrop = find_art(dir, Some(stem), &["fanart", "backdrop", "background"]);
-        let c = st.db.lock();
-        let path = p.display().to_string();
-        let exists: Option<i64> = c.query_row("SELECT id FROM movies WHERE path=?1", [&path], |r| r.get(0)).optional().ok().flatten();
-        if let Some(id) = exists {
-            let _ = c.execute("UPDATE movies SET size=?2 WHERE id=?1", params![id, size]);
-            if !poster.is_empty() {
-                let _ = c.execute("UPDATE movies SET poster=?2 WHERE id=?1 AND poster=''", params![id, poster]);
-            }
+        // the folder right under the library folder that holds this file (None: the file is loose in it)
+        let top = p.strip_prefix(root).ok().and_then(|r| {
+            let mut c = r.components();
+            let first = c.next()?;
+            c.next().map(|_| root.join(first))
+        });
+        let show_dir: Option<PathBuf> = if kind == "series" && top.is_some() {
+            top.clone()
+        } else if looks_like_episode(p) {
+            let parent = p.parent().unwrap_or(root);
+            let is_season = parent.file_name().and_then(|n| n.to_str()).map(|n| SEASON_FOLDER.is_match(n)).unwrap_or(false);
+            let d = if is_season { parent.parent().unwrap_or(root) } else { parent };
+            Some(d.to_path_buf())
         } else {
-            let _ = c.execute(
-                "INSERT INTO movies(title,category_id,path,ext,size,year,poster,backdrop,added) VALUES(?1,?2,?3,?4,?5,?6,?7,?8,?9)",
-                params![title, cat, path, ext, size, year, poster, backdrop, db::now()],
-            );
+            None
+        };
+        match show_dir {
+            Some(d) if d != root && d.starts_with(root) => {
+                let key = d.display().to_string();
+                let (title, year) = parse_title(d.file_name().and_then(|n| n.to_str()).unwrap_or(""));
+                shows.entry(key).or_insert(Show { title, year, art: Some(d.clone()), files: vec![] }).files.push(p.to_path_buf());
+            }
+            Some(_) => {
+                // a loose episode ("Show.Name.S01E02.mkv" right in the library folder): the show is named by the file
+                let cut = SXE.find(stem).or_else(|| NXN.find(stem)).map(|m| m.start()).unwrap_or(stem.len());
+                let (title, year) = parse_title(&stem[..cut]);
+                if title.trim().is_empty() {
+                    movies.push((p.to_path_buf(), e.metadata().map(|m| m.len() as i64).unwrap_or(0)));
+                    continue;
+                }
+                let key = format!("{}#{}", root.display(), title.to_lowercase());
+                shows.entry(key).or_insert(Show { title, year, art: None, files: vec![] }).files.push(p.to_path_buf());
+            }
+            None => movies.push((p.to_path_buf(), e.metadata().map(|m| m.len() as i64).unwrap_or(0))),
         }
-        st.scan.lock().movies += 1;
+    }
+    for (p, size) in movies {
+        add_movie(st, root, &p, size, movie_cat);
+    }
+    for (folder, show) in shows {
+        add_show(st, &folder, show, series_cat);
     }
 }
 
-fn scan_series(st: &State, root: &Path, cat: Option<i64>) {
-    let cat = cat.or_else(|| db::category_id(&st.db.lock(), "series", "Series").ok());
-    let Ok(entries) = std::fs::read_dir(root) else { return };
-    for show in entries.flatten() {
-        let sdir = show.path();
-        if !sdir.is_dir() {
-            continue;
+fn add_movie(st: &State, root: &Path, p: &Path, size: i64, cat: Option<i64>) {
+    let stem = p.file_stem().and_then(|s| s.to_str()).unwrap_or("");
+    let dir = p.parent().unwrap_or(root);
+    // folder named like the movie ("Movie (2020)/file.mkv") gives a cleaner title
+    let raw = if dir != root { dir.file_name().and_then(|s| s.to_str()).unwrap_or(stem) } else { stem };
+    let (title, year) = parse_title(raw);
+    let ext = p.extension().and_then(|e| e.to_str()).unwrap_or("mp4").to_lowercase();
+    let poster = find_art(dir, Some(stem), &["poster", "folder", "cover"]);
+    let backdrop = find_art(dir, Some(stem), &["fanart", "backdrop", "background"]);
+    let c = st.db.lock();
+    let path = p.display().to_string();
+    // it was listed as an episode before (sorted differently): it is a movie now
+    let _ = c.execute("DELETE FROM episodes WHERE path=?1", [&path]);
+    let exists: Option<i64> = c.query_row("SELECT id FROM movies WHERE path=?1", [&path], |r| r.get(0)).optional().ok().flatten();
+    if let Some(id) = exists {
+        let _ = c.execute("UPDATE movies SET size=?2 WHERE id=?1", params![id, size]);
+        if !poster.is_empty() {
+            let _ = c.execute("UPDATE movies SET poster=?2 WHERE id=?1 AND poster=''", params![id, poster]);
         }
-        let (title, year) = parse_title(show.file_name().to_str().unwrap_or(""));
-        let folder = sdir.display().to_string();
-        let series_id: i64 = {
-            let c = st.db.lock();
-            match c.query_row("SELECT id FROM series WHERE folder=?1", [&folder], |r| r.get(0)).optional().ok().flatten() {
-                Some(id) => id,
-                None => {
-                    let poster = find_art(&sdir, None, &["poster", "folder", "cover"]);
-                    let backdrop = find_art(&sdir, None, &["fanart", "backdrop", "background"]);
-                    let now = db::now();
-                    let _ = c.execute(
-                        "INSERT INTO series(title,category_id,folder,year,poster,backdrop,added,updated) VALUES(?1,?2,?3,?4,?5,?6,?7,?7)",
-                        params![title, cat, folder, year, poster, backdrop, now],
-                    );
-                    c.last_insert_rowid()
-                }
+    } else {
+        let _ = c.execute(
+            "INSERT INTO movies(title,category_id,path,ext,size,year,poster,backdrop,added) VALUES(?1,?2,?3,?4,?5,?6,?7,?8,?9)",
+            params![title, cat, path, ext, size, year, poster, backdrop, db::now()],
+        );
+    }
+    drop(c);
+    st.scan.lock().movies += 1;
+}
+
+fn add_show(st: &State, folder: &str, show: Show, cat: Option<i64>) {
+    let series_id: i64 = {
+        let c = st.db.lock();
+        match c.query_row("SELECT id FROM series WHERE folder=?1", [folder], |r| r.get(0)).optional().ok().flatten() {
+            Some(id) => id,
+            None => {
+                let (poster, backdrop) = match &show.art {
+                    Some(d) => (find_art(d, None, &["poster", "folder", "cover"]), find_art(d, None, &["fanart", "backdrop", "background"])),
+                    None => (String::new(), String::new()),
+                };
+                let now = db::now();
+                let _ = c.execute(
+                    "INSERT INTO series(title,category_id,folder,year,poster,backdrop,added,updated) VALUES(?1,?2,?3,?4,?5,?6,?7,?7)",
+                    params![show.title, cat, folder, show.year, poster, backdrop, now],
+                );
+                c.last_insert_rowid()
             }
-        };
-        let mut new_eps = 0;
-        for e in walkdir::WalkDir::new(&sdir).into_iter().flatten() {
-            let p = e.path();
-            if !e.file_type().is_file() || !is_video(p) {
-                continue;
-            }
-            let stem = p.file_stem().and_then(|s| s.to_str()).unwrap_or("");
-            let (season, episode) = if let Some(m) = SXE.captures(stem).or_else(|| NXN.captures(stem)) {
-                (m[1].parse().unwrap_or(1), m[2].parse().unwrap_or(0))
-            } else {
-                let season = p
-                    .parent()
-                    .and_then(|d| d.file_name())
-                    .and_then(|n| n.to_str())
-                    .and_then(|n| SEASON_DIR.captures(n))
-                    .and_then(|m| m[1].parse().ok())
-                    .unwrap_or(1);
-                let ep = EP_ONLY
-                    .captures(stem)
-                    .and_then(|m| m.get(1).or_else(|| m.get(2)))
-                    .and_then(|m| m.as_str().parse().ok())
-                    .unwrap_or(0);
-                (season, ep)
-            };
-            let ext = p.extension().and_then(|e| e.to_str()).unwrap_or("mp4").to_lowercase();
-            let path = p.display().to_string();
-            let c = st.db.lock();
-            let changed = c
-                .execute(
-                    "INSERT OR IGNORE INTO episodes(series_id,season,episode,path,ext,added) VALUES(?1,?2,?3,?4,?5,?6)",
-                    params![series_id, season, episode, path, ext, db::now()],
-                )
-                .unwrap_or(0);
-            new_eps += changed;
-            st.scan.lock().episodes += 1;
         }
-        if new_eps > 0 {
-            let _ = st.db.lock().execute("UPDATE series SET updated=?2 WHERE id=?1", params![series_id, db::now()]);
-        }
-        st.scan.lock().series += 1;
+    };
+    let mut new_eps = 0;
+    for p in &show.files {
+        let (season, episode) = season_episode(p);
+        let ext = p.extension().and_then(|e| e.to_str()).unwrap_or("mp4").to_lowercase();
+        let path = p.display().to_string();
+        let c = st.db.lock();
+        // it was listed as a movie before (sorted differently): it is an episode now
+        let _ = c.execute("DELETE FROM movies WHERE path=?1", [&path]);
+        new_eps += c
+            .execute(
+                "INSERT OR IGNORE INTO episodes(series_id,season,episode,path,ext,added) VALUES(?1,?2,?3,?4,?5,?6)",
+                params![series_id, season, episode, path, ext, db::now()],
+            )
+            .unwrap_or(0);
+        drop(c);
+        st.scan.lock().episodes += 1;
+    }
+    if new_eps > 0 {
+        let _ = st.db.lock().execute("UPDATE series SET updated=?2 WHERE id=?1", params![series_id, db::now()]);
+    }
+    st.scan.lock().series += 1;
+}
+
+#[cfg(test)]
+mod sort_tests {
+    use super::*;
+    #[test]
+    fn episodes_are_recognised() {
+        assert!(looks_like_episode(Path::new("D:/Media/Dark/Season 1/Dark.S01E02.mkv")));
+        assert!(looks_like_episode(Path::new("D:/Media/Show.Name.1x05.mp4")));
+        assert!(looks_like_episode(Path::new("D:/Media/Dark/Season 2/03.mkv")));
+        assert!(looks_like_episode(Path::new("D:/Media/مسلسل/الموسم 1/حلقة 4.mp4")));
+        assert!(!looks_like_episode(Path::new("D:/Media/The Matrix (1999)/The.Matrix.1999.1080p.mkv")));
+        assert!(!looks_like_episode(Path::new("D:/Media/300 (2006).mkv")));
+        assert!(!looks_like_episode(Path::new("D:/Media/Fast5/Fast Five.mkv")));
+        assert_eq!(season_episode(Path::new("D:/Media/Dark/Season 2/03.mkv")), (2, 3));
+        assert_eq!(season_episode(Path::new("D:/x/Show.S03E11.mkv")), (3, 11));
+        assert_eq!(season_episode(Path::new("D:/Media/مسلسل/الموسم 1/الحلقة 3.mp4")), (1, 3));
     }
 }
 

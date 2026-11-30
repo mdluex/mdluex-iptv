@@ -525,18 +525,20 @@ VIEWS.library = function (main) {
     var t = h('table', {}, [h('tr', {}, ['Folder', 'Contains', 'Category', ''].map(function (x) { return h('th', { text: x }); }))]);
     list.forEach(function (f) {
       t.appendChild(h('tr', {}, [h('td', {}, [h('div', { class: 'mono', text: f.path }), f.exists ? null : h('span', { class: 'badge bad', text: 'Folder not found' })]),
-        h('td', { text: f.kind === 'movie' ? 'Movies' : 'Series' }), h('td', { text: f.category || 'Automatic' }),
+        h('td', { text: f.kind === 'movie' ? 'Movies' : f.kind === 'series' ? 'Series' : 'Movies and series' }), h('td', { text: f.category || 'Automatic' }),
         h('td', { class: 'actions' }, [btn('Remove', function () { api('DELETE', '/api/library/' + f.id).then(route).catch(fail); }, 'small danger')])]));
     });
     box.appendChild(t);
   }).catch(fail);
 };
 function folderPicker() {
-  var kind = h('select', { class: 'input', name: 'kind' }, [h('option', { value: 'movie', text: 'Movies' }), h('option', { value: 'series', text: 'Series (one folder per show)' })]);
+  // mixed: each video is sorted by itself (an episode by its name, like S01E02, or its "Season 1" folder)
+  var kind = h('select', { class: 'input', name: 'kind' }, [h('option', { value: 'mixed', text: 'Movies and series, mixed (sorted automatically)' }),
+    h('option', { value: 'movie', text: 'Movies' }), h('option', { value: 'series', text: 'Series (one folder per show)' })]);
   var cat = h('div');
   var pathIn = inp('path', '', { placeholder: 'D:\\Movies' });
   var list = h('div', { class: 'folder-list' });
-  function setCat() { cat.innerHTML = ''; cat.appendChild(field('Category for these items', catSelect(kind.value, ''))); }
+  function setCat() { cat.innerHTML = ''; if (kind.value !== 'mixed') cat.appendChild(field('Category for these items', catSelect(kind.value, ''))); }
   kind.onchange = setCat; setCat();
   function browse(p) {
     api('GET', '/api/browse?path=' + encodeURIComponent(p || '')).then(function (r) {
