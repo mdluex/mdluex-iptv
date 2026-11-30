@@ -387,6 +387,122 @@ var Player = (function () {
     resync: function () { try { MdxNative.resync(); } catch (e) {} }
   };
 
+  /* ---------- Windows PC: streams through the app's helper (FFmpeg → MP4 in the <video>) ----------
+     The helper (platforms/windows) plays a stream from a position with one audio track and, if chosen, writes the
+     subtitles as text; a seek, another audio track or subtitles start it again from the current moment. */
+  function hasPC() { return typeof MdxPC !== 'undefined'; }
+  var pc = { sid: 0, ss: 0, url: null, opts: {}, info: null, audio: 0, sub: -1, cues: [], next: 0, poll: null, ready: false, shown: '' };
+  function pcBase() { return 'http://127.0.0.1:' + MdxPC.port; }
+  function pcGet(path, done) {
+    var x = new XMLHttpRequest();
+    x.open('GET', pcBase() + path, true);
+    x.onload = function () { var r = null; try { r = JSON.parse(x.responseText); } catch (e) {} done(r); };
+    x.onerror = function () { done(null); };
+    x.send();
+  }
+  var hevcOk = null;
+  function canHevc() {
+    if (hevcOk === null) {
+      var v = document.createElement('video');
+      hevcOk = !!(v.canPlayType && (v.canPlayType('video/mp4; codecs="hvc1.1.6.L120.90"') || v.canPlayType('video/mp4; codecs="hev1.1.6.L120.90"')));
+    }
+    return hevcOk;
+  }
+  function pcTrackName(t) {
+    var lang = langName(t.lang || ''), title = (t.title || '').trim();
+    var name = lang && title && title.toLowerCase().indexOf(lang.toLowerCase()) < 0 ? lang + ' – ' + title : (title || lang);
+    return name;
+  }
+  function pcStart(atMs) {
+    var my = ++pc.sid;
+    pc.ss = Math.max(0, (atMs || 0) / 1000); pc.ready = false; pc.cues = []; pc.next = 0; pc.shown = '';
+    clearInterval(pc.poll);
+    video = document.getElementById('html5-player');
+    video.style.display = 'block';
+    video.onwaiting = function () { if (my === pc.sid) emit('buffering', true); };
+    video.onplaying = function () {
+      if (my !== pc.sid) return;
+      emit('buffering', false);
+      if (!pc.ready) { pc.ready = true; emit('ready'); }
+    };
+    video.ontimeupdate = function () {
+      if (my !== pc.sid) return;
+      var t = pc.ss + video.currentTime;
+      emit('time', t * 1000);
+      if (pc.sub >= 0) {
+        var c = null;
+        for (var i = 0; i < pc.cues.length; i++) if (t >= pc.ss + pc.cues[i].s && t < pc.ss + pc.cues[i].e) { c = pc.cues[i]; break; }
+        var txt = c ? c.t : '';
+        if (txt !== pc.shown) { pc.shown = txt; emit('subtitle', txt); }
+      }
+    };
+    video.onended = function () {
+      if (my !== pc.sid) return;
+      var d = pc.info && pc.info.duration;
+      if (!pc.opts.live && d && pc.ss + video.currentTime >= d - 30) emit('end');
+      else emit('error', T('The stream stopped. Reconnecting…'));
+    };
+    video.onerror = function () {
+      if (my !== pc.sid) return;
+      emit('error', (pc.info && pc.info.error) || T('Could not open the stream ({0})', 'FFmpeg'));
+    };
+    emit('buffering', true);
+    video.src = pcBase() + '/play?id=' + my + '&u=' + encodeURIComponent(pc.url) + '&ss=' + pc.ss.toFixed(2) + '&a=' + pc.audio +
+      '&s=' + pc.sub + (pc.opts.live ? '&live=1' : '') + (canHevc() ? '&hevc=1' : '');
+    var pr = video.play(); if (pr && pr.catch) pr.catch(function () {});
+    // what the stream holds (length, tracks), and the subtitle lines as they are written
+    var ticks = 0;
+    pc.poll = setInterval(function () {
+      if (my !== pc.sid) { return; }
+      ticks++;
+      if (!pc.info || !pc.info.probed || ticks % 10 === 0) pcGet('/info?id=' + my, function (r) { if (r && !r.missing && my === pc.sid) pc.info = r; });
+      if (pc.sub >= 0) pcGet('/cues?id=' + my + '&from=' + pc.next, function (r) {
+        if (!r || my !== pc.sid) return;
+        pc.cues = pc.cues.concat(r.cues || []); pc.next = r.next || pc.next;
+      });
+    }, 700);
+  }
+  var PC = {
+    open: function (url, startMs, opts) {
+      pc.url = url; pc.opts = opts || {}; pc.info = null; pc.audio = 0; pc.sub = -1;
+      pcStart(startMs || 0);
+    },
+    paused: function () { return video && video.paused; },
+    play: function () { if (video) { var p = video.play(); if (p && p.catch) p.catch(function () {}); } },
+    pause: function () { if (video) video.pause(); },
+    seek: function (ms) { if (!pc.opts.live) pcStart(Math.max(0, Math.min(ms, (PC.duration() || Infinity) - 3000))); },
+    time: function () { return video ? (pc.ss + (video.currentTime || 0)) * 1000 : 0; },
+    duration: function () { return pc.info && pc.info.duration ? pc.info.duration * 1000 : 0; },
+    stop: function () {
+      pc.sid++; clearInterval(pc.poll);
+      if (video) { video.pause(); video.removeAttribute('src'); video.load(); video.style.display = 'none'; }
+      pcGet('/stop', function () {});
+    },
+    tracks: function () {
+      var out = { audio: [], text: [] }, i = pc.info;
+      if (!i) return out;
+      (i.audio || []).forEach(function (t) {
+        var fmt = audioFormat(t.codec, t.layout === 'mono' ? 1 : t.layout === 'stereo' ? 2 : t.layout === '5.1' ? 6 : t.layout === '7.1' ? 8 : 0);
+        var name = pcTrackName(t) || T('Audio {0}', t.index + 1);
+        out.audio.push({ index: t.index, label: name + (fmt ? ' · ' + fmt : '') });
+      });
+      (i.subs || []).forEach(function (t) { if (t.text) out.text.push({ index: t.index, label: pcTrackName(t) || T('Subtitle {0}', t.index + 1) }); });
+      out.audioCurrent = pc.audio;
+      if (pc.sub >= 0) out.textCurrent = pc.sub;
+      return out;
+    },
+    selectTrack: function (type, index) {
+      if (type === 'AUDIO') { if (index === pc.audio) return; pc.audio = index; pcStart(PC.time()); return; }
+      if (type === 'TEXT') {
+        if (index < 0) { pc.sub = -1; pc.shown = ''; emit('subtitle', ''); return; }   // off: just stop showing them
+        if (index === pc.sub) return;
+        pc.sub = index; pcStart(PC.time());
+      }
+    },
+    setAspect: function (mode) { if (video) video.className = mode === 'fill' ? 'fill' : (mode === 'auto' ? 'cover' : ''); },
+    resync: function () { pcStart(PC.time()); }
+  };
+
   /* LG webOS / browsers: audio + subtitle tracks of the HTML5 player when the stream offers them */
   H5.tracks = function () {
     var out = { audio: [], text: [] };
@@ -482,7 +598,7 @@ var Player = (function () {
         return;
       }
       if (impl) impl.stop();
-      impl = /^demo:/.test(url) ? SIM : hasAV() ? AV : hasNative() ? NATIVE : H5;
+      impl = /^demo:/.test(url) ? SIM : hasAV() ? AV : hasNative() ? NATIVE : hasPC() ? PC : H5;
       openWithQuality(url, opts, opts.startMs || 0);
     },
     /* can this stream offer a choice of resolution? (HLS, or Android's own player) */

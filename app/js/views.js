@@ -260,6 +260,7 @@
   /* ---- links the viewer opens on a phone: a QR code to scan (TVs), or the link itself (phones) ---- */
   function openUrl(url) {
     if (Platform.name === 'android') { try { MdxNative.openUrl(url); return; } catch (e) {} }
+    if (Platform.name === 'pc') { MdxPC.send('open:' + url); return; }
     window.open(url, '_blank');
   }
   function qrWindow(title, text, codes, buttons) {
@@ -1531,6 +1532,10 @@
 
       s.appendChild(h('h2', { text: T('Playback') }));
       s.appendChild(setRow('Auto-play next episode', set.autoNext ? 'On' : 'Off', function () { Store.setSetting('autoNext', !set.autoNext); redraw(); }, set.autoNext ? 'on' : ''));
+      // Windows app: a visible way to switch full screen (also F11; Esc leaves it)
+      if (Platform.name === 'pc') s.appendChild(setRow('Full screen', MdxPC.full ? 'On (F11, Esc to leave)' : 'Off (F11)', function () {
+        MdxPC.setFull(!MdxPC.full); setTimeout(redraw, 300);
+      }, MdxPC.full ? 'on' : ''));
       s.appendChild(setRow('Video previews in the banner', set.videoPreviews === false ? 'Off (pictures only)' : 'On', function () {
         Store.setSetting('videoPreviews', set.videoPreviews === false); redraw();
       }, set.videoPreviews === false ? '' : 'on'));

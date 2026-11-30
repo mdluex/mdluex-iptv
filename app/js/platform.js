@@ -6,6 +6,7 @@ var Platform = (function () {
     typeof tizen !== 'undefined' ? 'tizen' :
     typeof MdxNative !== 'undefined' ? 'android' :
     (typeof PalmServiceBridge !== 'undefined' || /Web0S|webOS/i.test(ua)) ? 'webos' :
+    typeof MdxPC !== 'undefined' ? 'pc' :   // the Windows app (platforms/windows)
     'browser';
   /* Android builds tell us the device family: 'firetv', 'androidtv' or 'mobile' (phone / tablet) */
   var device = '';
@@ -32,7 +33,7 @@ var Platform = (function () {
 
   return {
     name: name,
-    version: '1.6.3',
+    version: '1.6.4',
     device: device,
     fireTV: device === 'firetv',
     colorKeys: colorKeys,
@@ -42,7 +43,7 @@ var Platform = (function () {
     menuKey: device === 'firetv' ? '☰' : touch ? 'Long-press' : 'Hold OK',
     isTV: name !== 'browser',
     /* The TV's on-screen keyboard shrinks the window: TVs keep their full-HD layout. */
-    keepFullHD: name !== 'browser',
+    keepFullHD: name !== 'browser' && name !== 'pc',   // a PC window fits the whole layout in, width and height
 
     /* key codes for "Back" on each remote */
     isBackKey: function (code) { return code === 10009 || code === 461 || code === 27; },
@@ -83,6 +84,7 @@ var Platform = (function () {
         if (name === 'tizen') tizen.application.getCurrentApplication().exit();
         else if (name === 'android') MdxNative.exit();
         else if (name === 'webos') window.close();
+        else if (name === 'pc') MdxPC.send('exit');
         else return false;
         return true;
       } catch (e) { return false; }
@@ -129,4 +131,37 @@ var Platform = (function () {
     defaultLiveFormat: name === 'webos' ? 'm3u8' : 'ts'
   };
 })();
+/* Windows app: it starts in full screen; Esc leaves full screen (then Esc goes back as usual), F11 or Alt+Enter
+   switches it */
+if (Platform.name === 'pc') {
+  MdxPC.full = true;
+  var FS_ICON = {
+    enter: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg>',
+    leave: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 4v5H4M15 4v5h5M9 20v-5H4M15 20v-5h5"/></svg>'
+  };
+  MdxPC.setFull = function (on) {
+    MdxPC.full = !!on;
+    MdxPC.send(on ? 'fullscreen:on' : 'fullscreen:off');
+    var b = document.getElementById('fs-btn');
+    if (b) { b.innerHTML = FS_ICON[on ? 'leave' : 'enter']; b.title = on ? 'Exit full screen (Esc)' : 'Full screen (F11)'; }
+  };
+  document.addEventListener('keydown', function (e) {
+    var toggle = e.keyCode === 122 || (e.keyCode === 13 && e.altKey);
+    if (toggle || (e.keyCode === 27 && MdxPC.full)) {
+      e.preventDefault(); e.stopPropagation();
+      MdxPC.setFull(toggle ? !MdxPC.full : false);
+    }
+  }, true);
+  // the full screen button, right of the clock
+  (function addButton() {
+    var right = document.getElementById('top-right');
+    if (!right) { document.addEventListener('DOMContentLoaded', addButton); return; }
+    if (document.getElementById('fs-btn')) return;
+    var b = document.createElement('div');
+    b.id = 'fs-btn';
+    b.onclick = function () { MdxPC.setFull(!MdxPC.full); };
+    right.appendChild(b);
+    b.innerHTML = FS_ICON.leave; b.title = 'Exit full screen (Esc)';
+  })();
+}
 document.documentElement.className += ' platform-' + Platform.name + (Platform.fireTV ? ' platform-firetv' : '') + (Platform.touch ? ' touch' : '') + (Platform.phone ? ' phone' : '');

@@ -33,7 +33,7 @@ var Quran = (function () {
   /* ---------- saved settings: reciter, last position, repeat ---------- */
   /* syncMs: the highlight waits this long behind the audio clock. A TV plays sound a little after the page says
      it does (the audio path adds delay), so without it the lit word runs ahead of the voice. */
-  var DEFAULT_SYNC = typeof Platform !== 'undefined' && Platform.name !== 'browser' ? 300 : 100;
+  var DEFAULT_SYNC = typeof Platform !== 'undefined' && Platform.name !== 'browser' && Platform.name !== 'pc' ? 300 : 100;
   function prefs() { return Object.assign({ reciter: 7, qsize: 64, autoNext: true, repeat: false, last: null, syncMs: DEFAULT_SYNC }, Store.settings().quran || {}); }
   function setPref(k, v) { var p = prefs(); p[k] = v; Store.setSetting('quran', p); return p; }
   function reciter(id) { id = id || prefs().reciter; return RECITERS.filter(function (r) { return r.id === id; })[0] || RECITERS[0]; }

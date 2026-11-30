@@ -7,7 +7,7 @@
 var Stalker = (function () {
   var UA = 'Mozilla/5.0 (QtEmbedded; U; Linux; C) AppleWebKit/533.3 (KHTML, like Gecko) MAG200 stbapp ver: 2 rev: 250 Safari/533.3';
 
-  function supported() { return typeof MdxNative !== 'undefined' && !!MdxNative.http; }
+  function supported() { return (typeof MdxNative !== 'undefined' && !!MdxNative.http) || typeof MdxPC !== 'undefined'; }
 
   /* ---- the app's own requests on Android (MdxNative.http → window.__mdxHttp) ---- */
   var waiting = {}, seq = 0;
@@ -26,6 +26,14 @@ var Stalker = (function () {
           else res({ status: st, body: body });
         }
       };
+      if (typeof MdxPC !== 'undefined') {   // Windows: the helper makes it (/fetch)
+        var x = new XMLHttpRequest();
+        x.open('POST', 'http://127.0.0.1:' + MdxPC.port + '/fetch', true);
+        x.onload = function () { var r = {}; try { r = JSON.parse(x.responseText); } catch (e) {} window.__mdxHttp(id, r.status || 0, r.body || ''); };
+        x.onerror = function () { window.__mdxHttp(id, 0, ''); };
+        x.send(JSON.stringify({ url: url, headers: headers || {}, timeout: timeout || 20000 }));
+        return;
+      }
       try { MdxNative.http(id, url, JSON.stringify(headers || {}), timeout || 20000); }
       catch (e) { delete waiting[id]; rej(new Api.ApiError(T('Cannot reach the server'), 'network')); }
     });

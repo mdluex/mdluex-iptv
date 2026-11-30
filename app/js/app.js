@@ -94,6 +94,15 @@ var App = (function () {
     // On the TV the screen is always 1920x1080; the on-screen keyboard shrinks the window height,
     // so never rescale there (otherwise the whole app shrinks while typing).
     if (Platform.name === 'tizen') { st.style.transform = 'none'; st.style.left = '0px'; st.style.top = '0px'; return; }
+    // Windows app: the layout takes the window's own shape (no bars at the sides or top): full-HD height, as wide as
+    // the window allows (at least 1600 wide; a narrower window is fitted by width and gets more height instead)
+    if (Platform.name === 'pc') {
+      var iw = window.innerWidth, ih = window.innerHeight, ps2 = ih / 1080, PW = iw / ps2;
+      if (PW < 1600) { PW = 1600; ps2 = iw / 1600; }
+      st.style.width = Math.round(PW) + 'px'; st.style.height = Math.round(ih / ps2) + 'px';
+      st.style.transform = 'scale(' + ps2 + ')'; st.style.left = '0px'; st.style.top = '0px';
+      return;
+    }
     // LG / Android: scale the full-HD layout to the window width only (an on-screen keyboard must not shrink it)
     // old LG TVs with a 1280x720 app screen report a 1920-wide window: use the real screen width then
     var w = window.innerWidth;
