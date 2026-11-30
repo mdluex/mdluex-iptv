@@ -1372,7 +1372,7 @@
         if (actions) for (var bi = 0; bi < actions.children.length - 1; bi++) actions.children[bi].style.display = st && !stalkerOk ? 'none' : '';   // Save and Test (Cancel stays)
         note.textContent = ''; note.className = 'note';
       }
-      [['cloud', 'IPTV provider'], ['home', 'My home server'], ['stalker', 'Stalker portal (MAC)']].forEach(function (x) {
+      [['cloud', 'IPTV provider'], ['stalker', 'Stalker portal (MAC)'], ['home', 'My home server']].forEach(function (x) {
         modeBar.appendChild(Focus.make(h('div', { class: 'season-tab', text: T(x[1]), data: { mode: x[0] } }), function () { setMode(x[0]); }));
       });
       [['name', 'Name (anything you like)', 'My IPTV'], ['server', 'Server address', 'http://example.com:8080'], ['username', 'Username', ''], ['password', 'Password', '']].forEach(function (f) {
