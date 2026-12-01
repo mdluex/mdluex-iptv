@@ -34,17 +34,26 @@ html[lang="ar"] h1, html[lang="ar"] h2, html[lang="ar"] h3 { text-transform: non
 .wrap { max-width: 1240px; margin: 0 auto; padding-inline: 28px; }
 .muted { color: var(--muted); }
 /* hidden above the page until tabbed to (not off to a side: in Arabic that side would scroll) */
-.skip { position: absolute; inset-inline-start: 8px; top: -60px; background: var(--accent); color: #fff; padding: 8px 14px; border-radius: 8px; z-index: 10; }
+.skip { position: absolute; inset-inline-start: 8px; top: -60px; background: var(--accent); color: #fff; padding: 8px 14px; border-radius: 8px; z-index: 30; }
 .skip:focus { top: 8px; }
 
 /* top bar */
-.topbar-in { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 16px; padding-block: 20px; }
+/* stays at the top while the page scrolls; shrinks a little once the page has moved */
+html { scroll-padding-top: 96px; }
+.topbar { position: sticky; top: 0; z-index: 20; background: var(--bg); border-bottom: 1px solid transparent; transition: border-color .2s ease, box-shadow .2s ease; }
+.topbar.scrolled { border-bottom-color: var(--line); box-shadow: 0 6px 20px rgba(40, 30, 20, .06); }
+.topbar-in { display: grid; grid-template-columns: auto 1fr auto; align-items: center; gap: 22px; padding-block: 20px; transition: padding .2s ease; }
+.topbar.scrolled .topbar-in { padding-block: 10px; }
+.topbar .logo { transition: height .2s ease; }
+.topbar.scrolled .logo { height: 36px; }
+.tools { display: flex; align-items: center; gap: 12px; }
 .brand { display: flex; align-items: center; gap: 14px; text-decoration: none; }
 .brand span { font-family: var(--display); font-weight: 800; font-size: 28px; letter-spacing: .01em; }
 .logo { height: 46px; width: auto; }
 .on-dark { display: none; } [data-theme="dark"] .on-dark { display: block; } [data-theme="dark"] .on-light { display: none; }
-.nav { display: flex; align-items: center; gap: 22px; flex-wrap: wrap; font-size: 16px; font-weight: 500; }
-.nav a { text-decoration: none; }
+.nav { display: flex; align-items: center; justify-content: flex-end; gap: 22px; font-size: 16px; font-weight: 500; }
+.nav a { text-decoration: none; white-space: nowrap; }
+.nav a:hover { color: var(--accent-ink); }
 .pill { border: 1px solid var(--line); padding: 6px 14px; border-radius: 999px; font-size: 16px; }
 .pill:hover { border-color: var(--text); }
 .icon-btn { width: 40px; height: 40px; display: grid; place-items: center; border-radius: 50%; }
@@ -190,6 +199,17 @@ html[lang="ar"] h1, html[lang="ar"] h2, html[lang="ar"] h3 { text-transform: non
 @media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } * { transition: none !important; } }
 @media (max-width: 760px) {
   body { font-size: 17px; }
-  .nav { gap: 14px; }
+  html { scroll-padding-top: 116px; }
+  /* phone: logo and the two buttons on one row, the links on a row of their own that scrolls sideways if it must */
+  .topbar-in { grid-template-columns: 1fr auto; grid-template-areas: "brand tools" "nav nav"; gap: 10px 12px; padding-block: 14px 8px; }
+  .topbar.scrolled .topbar-in { padding-block: 8px 6px; }
+  .brand { grid-area: brand; gap: 10px; }
+  .brand span { font-size: 23px; }
+  .logo { height: 38px; }
+  .topbar.scrolled .logo { height: 30px; }
+  .tools { grid-area: tools; gap: 6px; }
+  .tools .pill { padding: 5px 12px; font-size: 15px; }
+  .nav { grid-area: nav; justify-content: space-between; gap: 10px; font-size: 14px; overflow-x: auto; scrollbar-width: none; margin-inline: -4px; padding: 4px; }
+  .nav::-webkit-scrollbar { display: none; }
   .support { padding: 24px; }
 }
