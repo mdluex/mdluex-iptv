@@ -22,6 +22,7 @@ var Store = (function () {
   var DEFAULT_SETTINGS = {
     pin: '0000',
     lockAdult: true,
+    hideAdult: false,
     autoNext: true,
     clock24: true,
     liveFormat: typeof Platform !== 'undefined' ? Platform.defaultLiveFormat : 'ts',

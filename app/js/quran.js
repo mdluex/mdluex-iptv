@@ -148,7 +148,16 @@ var Quran = (function () {
      built. The other pages' fonts are downloaded in the background but NOT added yet: adding a font while a long
      surah is on screen re-lays all of it (~2 s on a TV), so the reader adds them all together, once.
      Resolves to { ver: 'v2', loaded: {page: true}, rest: [pages], ready: Promise of the rest }, or { ver: null }. */
+  /* Older TV browsers (Samsung Tizen 5.5 and earlier, LG webOS 5 and earlier: Chrome 75 or older, or no Chrome at all)
+     break up the mushaf glyphs — each one a whole word with very many curves — into stray strokes. They get the
+     bundled Quran font instead: the same Uthmani text, drawn as ordinary letters, which they render cleanly. */
+  function oldTvEngine() {
+    if (typeof Platform === 'undefined' || (Platform.name !== 'tizen' && Platform.name !== 'webos')) return false;
+    var m = /Chrome\/(\d+)/.exec(navigator.userAgent || '');
+    return !m || Number(m[1]) < 76;
+  }
   function mushafFonts(verses, startN) {
+    if (oldTvEngine()) return Promise.resolve({ ver: null });
     var pages = {}, startPage = null;
     verses.forEach(function (v) {
       v.words.forEach(function (w) { if (w.gp) pages[w.gp] = 1; });

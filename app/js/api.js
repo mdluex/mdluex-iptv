@@ -324,7 +324,59 @@ var Api = (function () {
   Demo.prototype.movieUrl = function (id) { return 'demo://movie/' + id; };
   Demo.prototype.episodeUrl = function (id) { return 'demo://episode/' + id; };
 
-  function create(pl) { return pl && pl.demo ? new Demo() : pl && pl.type === 'stalker' && typeof Stalker !== 'undefined' ? new Stalker.Portal(pl) : new Xtream(pl); }
+  /* ------------------------------------------------------------------ */
+  /* 18+ filter: Settings → "Hide 18+ and adult content" takes such categories and titles out of every list.
+     Categories by name; titles by being in such a category, by their name, or (when details are known) their age rating. */
+  var ADULT_CAT = /(^|[^a-z])(adults?|xxx|porn\w*|sex|erotic\w*)([^a-z]|$)|18\s*\+|\+\s*18|للكبار|للبالغين|إباحي/i;
+  var ADULT_ITEM = /(^|[^a-z])(xxx|porn\w*|erotic\w*)([^a-z]|$)|18\s*\+|\+\s*18|[\[(]\s*18\s*[\])]|للكبار|للبالغين|إباحي/i;
+  function hideAdult() { return typeof Store !== 'undefined' && !!Store.settings().hideAdult; }
+  function adultRating(info) {
+    if (!info || typeof info !== 'object') return false;
+    var v = [info.age, info.mpaa_rating, info.mpaa, info.certification, info.rated, info.content_rating].filter(Boolean).join(' ');
+    return /NC-?17|TV-?MA|(^|[^a-z])x{1,3}([^a-z]|$)|(^|\D)(18|21)\s*\+?(\D|$)/i.test(v);
+  }
+  function isAdult(item, info, api) {
+    if (item) {
+      if (ADULT_ITEM.test(item.name || '')) return true;
+      var c = item.cat != null ? String(item.cat) : null, ac = api && api.adultCats;
+      if (c && ac && Object.keys(ac).some(function (k) { return ac[k] && ac[k][c]; })) return true;
+    }
+    return adultRating(info);
+  }
+  function withAdultFilter(a) {
+    var kinds = { live: ['liveCategories', 'liveStreams'], vod: ['vodCategories', 'vodStreams'], series: ['seriesCategories', 'series'] };
+    a.adultCats = {};
+    Object.keys(kinds).forEach(function (k) {
+      var cm = kinds[k][0], sm = kinds[k][1], rawC = a[cm], rawS = a[sm];
+      if (typeof rawC !== 'function' || typeof rawS !== 'function') return;
+      function cats() {
+        return rawC.call(a).then(function (list) {
+          var ids = {};
+          list.forEach(function (c) { if (ADULT_CAT.test(c.category_name || '')) ids[String(c.category_id)] = 1; });
+          a.adultCats[k] = ids;
+          return list;
+        });
+      }
+      a[cm] = function () {
+        return cats().then(function (list) { return hideAdult() ? list.filter(function (c) { return !a.adultCats[k][String(c.category_id)]; }) : list; });
+      };
+      a[sm] = function (cat) {
+        var args = arguments;
+        if (!hideAdult()) return rawS.apply(a, args);
+        if (cat != null && a.adultCats[k] && a.adultCats[k][String(cat)]) return Promise.resolve([]);
+        return Promise.all([a.adultCats[k] ? null : cats().catch(function () {}), rawS.apply(a, args)]).then(function (r) {
+          var ids = a.adultCats[k] || {};
+          return r[1].filter(function (x) { return !ids[String(x.category_id)] && !ADULT_ITEM.test(x.name || ''); });
+        });
+      };
+    });
+    return a;
+  }
 
-  return { create: create, ApiError: ApiError, normalizeServer: normalizeServer };
+  function create(pl) {
+    var a = pl && pl.demo ? new Demo() : pl && pl.type === 'stalker' && typeof Stalker !== 'undefined' ? new Stalker.Portal(pl) : new Xtream(pl);
+    return withAdultFilter(a);
+  }
+
+  return { create: create, ApiError: ApiError, normalizeServer: normalizeServer, isAdult: isAdult };
 })();

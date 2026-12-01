@@ -28,10 +28,10 @@
   function spinner(text) { var l = loader(text || 'Loading…'); l.className += ' in-flow'; return l; }
   function empty(text) { return h('div', { class: 'empty', text: T(text) }); }
 
-  function normMovie(x) { return { id: x.stream_id, name: x.name, icon: x.stream_icon || x.cover, ext: x.container_extension, rating: x.rating, added: Number(x.added || 0), year: x.year || x.releaseDate }; }
+  function normMovie(x) { return { id: x.stream_id, cat: x.category_id, name: x.name, icon: x.stream_icon || x.cover, ext: x.container_extension, rating: x.rating, added: Number(x.added || 0), year: x.year || x.releaseDate }; }
   function normSeries(x) {
     var bd = Array.isArray(x.backdrop_path) ? x.backdrop_path[0] : x.backdrop_path;
-    return { id: x.series_id, name: x.name, icon: x.cover, rating: x.rating, added: Number(x.last_modified || 0), plot: x.plot, genre: x.genre, year: x.releaseDate,
+    return { id: x.series_id, cat: x.category_id, name: x.name, icon: x.cover, rating: x.rating, added: Number(x.last_modified || 0), plot: x.plot, genre: x.genre, year: x.releaseDate,
       backdrop: bd || null, trailer: ytId(x.youtube_trailer) };
   }
   function normLive(x) { return { id: x.stream_id, name: x.name, icon: x.stream_icon, num: x.num, cat: x.category_id }; }
@@ -71,7 +71,8 @@
     return r;
   }
   /* Render big lists in batches as the user scrolls. */
-  function fillIncremental(container, items, make, batch) {
+  /* minCount: draw at least this many at once (coming back to a title far down the list lands on it, not the top) */
+  function fillIncremental(container, items, make, batch, minCount) {
     batch = batch || 48;
     var n = 0;
     function more() {
@@ -84,6 +85,7 @@
       })(n);
     }
     more();
+    while (minCount && n < Math.min(minCount, items.length)) more();
     // touch: swiping a list near its end adds the next batch (the remote does it on focus, above)
     container.setAttribute('data-more', '1');
     container._more = function () { if (n < items.length) more(); };
@@ -174,10 +176,15 @@
     function setBg(css, url) {
       var my = ++bgToken;
       if (!url) { bd.style.backgroundImage = css; return; }
-      var im = new Image();
-      im.src = url;
-      var done = function () { if (my === bgToken) bd.style.backgroundImage = css; };
-      if (im.decode) im.decode().then(done, done); else { im.onload = done; im.onerror = done; }
+      // the big picture from the device's store too (kept between starts), else downloaded once
+      Cache.image(url, function (src) {
+        if (my !== bgToken) return;
+        var c2 = src && src !== url ? css.split(url).join(src) : css;
+        var im = new Image();
+        im.src = src || url;
+        var done = function () { if (my === bgToken) bd.style.backgroundImage = c2; };
+        if (im.decode) im.decode().then(done, done); else { im.onload = done; im.onerror = done; }
+      });
     }
     hero.update = function (opts) {
       o = opts;
@@ -465,10 +472,54 @@
   };
 
   /* ================= Category browser (Movies / Series) ================= */
-  function catColumn(cats, onPick, initialId) {
+  /* ---------- the viewer's own category order (per account and kind) ---------- */
+  function catOrderKey(kind) { var pl = Store.active(); return 'mdx-catorder:' + (pl && pl.id || '') + ':' + kind; }
+  function loadCatOrder(kind) { try { return JSON.parse(localStorage.getItem(catOrderKey(kind)) || 'null'); } catch (e) { return null; } }
+  function saveCatOrder(kind, ids) { try { if (ids) localStorage.setItem(catOrderKey(kind), JSON.stringify(ids)); else localStorage.removeItem(catOrderKey(kind)); } catch (e) {} }
+  function special(c) { return String(c.category_id).charAt(0) === '_'; }
+  function orderCats(kind, cats) {
+    var ord = kind && loadCatOrder(kind);
+    if (!ord) return cats;
+    var pos = {};
+    ord.forEach(function (id, i) { pos[id] = i; });
+    var sp = cats.filter(special), real = cats.filter(function (c) { return !special(c); });
+    var known = real.filter(function (c) { return pos[String(c.category_id)] != null; })
+      .sort(function (a, b) { return pos[String(a.category_id)] - pos[String(b.category_id)]; });
+    // categories the provider added since: after yours, in the provider's order
+    return sp.concat(known, real.filter(function (c) { return pos[String(c.category_id)] == null; }));
+  }
+  function moveCat(el, where) {
+    var list = el.parentNode, kind = list && list._kind;
+    if (!kind) return;
+    var real = Array.prototype.filter.call(list.children, function (x) { return x._cat && !special(x._cat); });
+    var i = real.indexOf(el);
+    if (i < 0) return;
+    var to = where === 'top' ? 0 : where === 'bottom' ? real.length - 1 : where === 'up' ? Math.max(0, i - 1) : Math.min(real.length - 1, i + 1);
+    if (to === i) return;
+    real.splice(i, 1); real.splice(to, 0, el);
+    real.forEach(function (x) { list.appendChild(x); });
+    saveCatOrder(kind, real.map(function (x) { return String(x._cat.category_id); }));
+    Focus.set(el);
+  }
+  /* move the focused category with ▲ ▼ until OK or Back */
+  function moveCatWithArrows(el) {
+    el.classList.add('moving');
+    App.toast('Move with ▲ ▼, then press OK', 4000);
+    function keys(e) {
+      var k = e.keyCode;
+      if (k === K.UP || k === K.DOWN) { moveCat(el, k === K.UP ? 'up' : 'down'); return true; }
+      if (k === K.ENTER || App.isBack(e)) { el.classList.remove('moving'); App.removeKeyHandler(keys); App.toast('Category order saved'); return true; }
+      return true;
+    }
+    App.addKeyHandler(keys);
+  }
+
+  function catColumn(cats, onPick, initialId, kind) {
     var col = h('div', { class: 'cat-col' });
     var list = h('div', { class: 'cat-list', 'data-zone': 'cats' });
+    list._kind = kind;
     var timer, items = [];
+    cats = orderCats(kind, cats);
     cats.forEach(function (c) {
       var locked = App.isLocked(c);
       var count = h('small', { text: c.count != null ? String(c.count) : '' });
@@ -557,7 +608,10 @@
             grid.innerHTML = '';
             if (!items.length) { grid.appendChild(empty('Nothing here yet.')); return; }
             if (cat.category_id === '_cont') { continueCards(function (x) { return items.indexOf(x) >= 0 || items.some(function (i) { return i.key === x.key; }); }).forEach(function (c) { grid.appendChild(c); }); return; }
-            fillIncremental(grid, items, isMovie ? movieCard : seriesCard);
+            // back from a title: draw the list down to it so it gets the focus again
+            var rk = params._restoreKey, at = -1;
+            if (rk) items.some(function (x, i) { if ((isMovie ? 'mv:' : 'sr:') + x.id === rk) { at = i; return true; } return false; });
+            fillIncremental(grid, items, isMovie ? movieCard : seriesCard, 48, at >= 0 ? at + 24 : 0);
           }).catch(function (e) { if (my === token) { grid.innerHTML = ''; grid.appendChild(empty(e.message)); } });
         }
         return (isMovie ? api.vodCategories() : api.seriesCategories()).then(function (cats) {
@@ -566,7 +620,7 @@
             { category_id: '_new', category_name: T('Recently Added') }, { category_id: '_all', category_name: T(isMovie ? 'All Movies' : 'All Series') }];
           var hasCont = Store.continueWatching().some(function (x) { return isMovie ? x.type === 'movie' : x.type === 'episode'; });
           // "Recently Added" needs the whole catalog: only open on it when that is already downloaded
-          var col = catColumn(specials.concat(cats), loadCat, params.cat || (hasCont ? '_cont' : (groupedNow(kind) || !cats.length ? '_new' : cats[0].category_id)));
+          var col = catColumn(specials.concat(cats), loadCat, params.cat || (hasCont ? '_cont' : (groupedNow(kind) || !cats.length ? '_new' : orderCats(kind, cats)[0].category_id)), kind);
           lay.appendChild(col); lay.appendChild(gridCol);
           var contN = Store.continueWatching().filter(function (x) { return isMovie ? x.type === 'movie' : x.type === 'episode'; }).length;
           var favN = Store.favs()[type].length;
@@ -607,12 +661,20 @@
       items.push({ label: on ? 'Remove from My List' : 'Add to My List', a: 'fav' });
     }
     if (key.indexOf('cw:') === 0) items.push({ label: 'Remove from Continue Watching', a: 'cw' });
+    if (key.indexOf('cat:') === 0 && c._cat && !special(c._cat) && c.parentNode && c.parentNode._kind) {
+      items.push({ label: 'Move with arrows', a: 'mv' }, { label: 'Move to top', a: 'top' }, { label: 'Move up', a: 'up' },
+        { label: 'Move down', a: 'down' }, { label: 'Move to bottom', a: 'bottom' });
+      if (loadCatOrder(c.parentNode._kind)) items.push({ label: 'Reset category order', a: 'reset' });
+    }
     if (!items.length) return;
     var title = c.querySelector('.cap') ? c.querySelector('.cap').firstChild.textContent : (c.querySelector('.name') || c.querySelector('.ph .pht') || {}).textContent;
     App.menu(title || 'Options', items).then(function (it) {
       if (!it) return;
       if (it.a === 'fav') { toggleFavFocused(); if (after) after(); }
       if (it.a === 'cw') removeContinueFocused();
+      if (it.a === 'mv') { Focus.set(c); moveCatWithArrows(c); }
+      if (/^(top|up|down|bottom)$/.test(it.a)) moveCat(c, it.a);
+      if (it.a === 'reset') { saveCatOrder(c.parentNode._kind, null); App.toast('Category order reset'); App.refresh(); }
     });
   }
   function toggleFavFocused() {
@@ -798,8 +860,8 @@
       return api.liveCategories().then(function (cats) {
         self._cats = cats;
         var specials = [{ category_id: '_fav', category_name: '★ ' + T('Favorites') }, { category_id: '_recent', category_name: T('Recently Watched') }, { category_id: '_all', category_name: T('All Channels') }];
-        var def = params.cat || (Store.favs().live.length ? '_fav' : (cats[0] ? cats[0].category_id : '_all'));
-        var col = catColumn(specials.concat(cats), loadCat, def);
+        var def = params.cat || (Store.favs().live.length ? '_fav' : (cats[0] ? orderCats('live', cats)[0].category_id : '_all'));
+        var col = catColumn(specials.concat(cats), loadCat, def, 'live');
         lay.appendChild(col); lay.appendChild(chCol); lay.appendChild(prevCol);
         var favN = Store.favs().live.length, recN = Store.recentChannels().length;
         col.setCounts(function (id) { return id === '_fav' ? favN : id === '_recent' ? recN : null; });
@@ -1549,6 +1611,16 @@
       }));
 
       s.appendChild(h('h2', { text: T('Parental control') }));
+      // hiding needs no PIN; showing again does
+      s.appendChild(setRow('Hide 18+ and adult content', set.hideAdult ? 'On' : 'Off', function () {
+        var apply = function () {
+          Store.setSetting('hideAdult', !set.hideAdult);
+          var a = App.api; if (a) { a._grp = {}; a._grpReady = {}; }   // lists are filtered again from now on
+          App.toast(Store.settings().hideAdult ? 'Adult and 18+ categories and titles are hidden' : 'Adult and 18+ content is shown again');
+          redraw();
+        };
+        if (set.hideAdult) App.checkPin('Enter PIN to change').then(function (ok) { if (ok) apply(); }); else apply();
+      }, set.hideAdult ? 'on' : ''));
       s.appendChild(setRow('Lock adult categories', set.lockAdult ? 'On' : 'Off', function () {
         App.checkPin('Enter PIN to change').then(function (ok) { if (ok) { Store.setSetting('lockAdult', !set.lockAdult); redraw(); } });
       }, set.lockAdult ? 'on' : ''));

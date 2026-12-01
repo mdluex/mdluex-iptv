@@ -855,11 +855,23 @@ var PlayerUI = (function () {
     common({ kind: 'live', channel: ch, list: list, index: idx < 0 ? 0 : idx });
     startStream();
   }
+  /* 18+ titles: hidden by Settings → stop; otherwise a warning that it isn't for children.
+     Known at once from the name or category; otherwise from the details' age rating when they arrive. */
+  function adultNotice(item, infoP, key) {
+    function act() {
+      if (!S || S.key !== key) return;
+      if (Store.settings().hideAdult) { exit(); App.toast('This title is 18+ and is hidden by your settings', 5000); }
+      else App.toast('Not safe to watch with family or children: this may contain adult or 18+ content.', 7000);
+    }
+    if (Api.isAdult(item, null, App.api)) { setTimeout(act, 600); return; }
+    if (infoP) infoP.then(function (info) { if (Api.isAdult(null, info)) act(); }, function () {});
+  }
   function playMovie(m, startMs) {
     var api = App.api;
     common({ kind: 'movie', title: m.name, key: 'movie:' + m.id, url: api.movieUrl(m.id, m.ext), durationHint: m.dur || 0,
       meta: { type: 'movie', id: m.id, title: m.name, poster: m.icon, ext: m.ext } });
     startStream(startMs);
+    adultNotice(m, Promise.resolve().then(function () { return api.vodInfo ? api.vodInfo(m.id) : null; }).then(function (d) { return d && d.info; }), 'movie:' + m.id);
   }
   function findEpisode(info, epId) {
     var eps = info.episodes || {}, seasons = Object.keys(eps).sort(function (a, b) { return a - b; }), flat = [];
@@ -878,6 +890,7 @@ var PlayerUI = (function () {
       meta: { type: 'episode', id: e.id, title: e.title, seriesId: ctx.series.id, seriesName: title, season: f.cur.season, epNum: e.episode_num,
         poster: ctx.series.icon, thumb: ei.movie_image || ctx.series.icon, backdrop: ctx.backdrop, ext: e.container_extension } });
     startStream(startMs);
+    adultNotice(ctx.series, Promise.resolve(ctx.info && ctx.info.info), 'episode:' + e.id);
   }
 
   /* ---------- YouTube (played through the Mdluex TV Player page on GitHub Pages) ---------- */
@@ -898,7 +911,13 @@ var PlayerUI = (function () {
         $('yt-holder').classList.remove('covered');
         clearTimeout(yt.readyTimer);
       }
-      yt.t = nt; yt.d = (m.d || 0) * 1000; updateBar(); save(false);
+      yt.t = nt; yt.d = (m.d || 0) * 1000; updateBar();
+      if (!m.ad) save(false);   // during an ad the page reports the video's last real position: nothing new to save
+    }
+    // an ad: the app's controls step aside so YouTube's ad box (and its Skip button) can be seen and clicked
+    if (m.ev === 'ad') {
+      $('yt-holder').classList.toggle('ad', !!m.on);
+      if (m.on) { if (!S.blocking) osd.classList.add('off'); if (!yt.adSeen) { yt.adSeen = true; App.toast('Ad: your video starts right after it', 5000); } }
     }
     if (m.ev === 'state') {
       yt.state = m.state;
@@ -908,7 +927,7 @@ var PlayerUI = (function () {
     }
     if (m.ev === 'info') { var w = infoWaiters.splice(0); w.forEach(function (fn) { fn(m); }); }
     // "ended" can arrive when an ad ends: only a real end (the last seconds of the video) closes it
-    if (m.ev === 'ended') { if (yt.d && yt.t < yt.d - 5000) ytSend({ cmd: 'play' }); else onEnded(); }
+    if (m.ev === 'ended') { if (m.ad || $('yt-holder').classList.contains('ad') || (yt.d && yt.t < yt.d - 5000)) ytSend({ cmd: 'play' }); else onEnded(); }
     if (m.ev === 'error') {
       clearTimeout(yt.readyTimer);
       var why = { 2: 'Invalid video', 5: 'The TV cannot play this video', 100: 'Video not found or private', 101: 'The owner does not allow playing this video in apps', 150: 'The owner does not allow playing this video in apps', 153: 'YouTube rejected the player', 'api-load': 'Could not load the YouTube player' }[m.code] || T('YouTube error {0}', m.code);
@@ -920,7 +939,7 @@ var PlayerUI = (function () {
   function playYouTube(v, startMs) {
     common({ kind: 'yt', video: v, title: v.title, sub: v.ch || 'Mdluex Industries', key: 'yt:' + v.id,
       meta: { type: 'yt', id: v.id, title: v.title } });
-    yt.t = startMs || 0; yt.d = 0; yt.state = -1;
+    yt.t = startMs || 0; yt.d = 0; yt.state = -1; yt.adSeen = false;
     var holder = $('yt-holder');
     holder.style.display = 'block';
     holder.innerHTML = '';

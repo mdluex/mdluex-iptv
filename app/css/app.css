@@ -260,6 +260,8 @@ html.platform-pc .osd-top { padding-left: 120px; }
 .cat.active { color: var(--text); background: var(--panel); border-left: 5px solid var(--accent); }
 .cat.focused { background: var(--text); color: #111; }
 .cat.focused small { color: #444; }
+.cat.moving, .cat.moving.focused { background: var(--accent); color: #fff; box-shadow: 0 0 0 3px #fff inset; }
+.cat.moving small { color: #fff; }
 .grid-col { flex: 1; overflow: hidden; padding: 0 40px 70px 20px; }
 .grid { display: flex; flex-wrap: wrap; gap: 26px 22px; padding: 18px 20px 80px; }
 .grid .card { scroll-margin: 140px 40px; }
@@ -430,6 +432,7 @@ html.native-video #app-root { visibility: hidden; }
 #yt-holder { position: absolute; top: 0; right: 0; bottom: 0; left: 0; display: none; }
 /* 1280x720 player scaled to the screen: YouTube picks 720p, which the TV decodes smoothly */
 #yt-holder iframe { position: absolute; left: 0; top: 0; width: 1280px; height: 720px; border: 0; pointer-events: none; transform: scale(1.5); transform-origin: 0 0; }
+#yt-holder.ad iframe { pointer-events: auto; }
 [dir=auto], .rtl-safe { unicode-bidi: plaintext; }
 #player-spinner { position: absolute; left: 50%; top: 50%; margin: -40px 0 0 -40px; z-index: 3; }
 #subtitle-box { position: absolute; left: 160px; right: 160px; bottom: 110px; text-align: center; font-size: 46px; font-weight: 600; text-shadow: 0 0 8px #000, 0 2px 4px #000; z-index: 2; white-space: pre-line; line-height: 1.3; }

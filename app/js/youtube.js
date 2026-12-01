@@ -32,7 +32,25 @@ var Channel = (function () {
       .then(function (r) { if (!r.ok) throw new Error('HTTP ' + r.status); return r.text(); })
       .then(function (x) { clearTimeout(t); return x; }, function (e) { clearTimeout(t); throw e; });
   }
-  function feedOf(query) { return fetchText('https://www.youtube.com/feeds/videos.xml?' + query).then(parseFeed); }
+  /* A channel's or playlist's video list, kept on the device (Cache): the saved list shows at once on the next start,
+     and a fresh copy is fetched quietly when it is older than 20 minutes (seen the next time it opens). */
+  var feedFresh = {};
+  function feedOf(query) {
+    var key = 'yt:feed:' + query;
+    function net() {
+      return fetchText('https://www.youtube.com/feeds/videos.xml?' + query).then(parseFeed).then(function (d) {
+        feedFresh[key] = 1;
+        if (d && d.videos && d.videos.length && typeof Cache !== 'undefined') Cache.setData(key, d);
+        return d;
+      });
+    }
+    if (typeof Cache === 'undefined') return net();
+    return Cache.getData(key).then(function (s) {
+      if (!s || !s.v || !s.v.videos) return net();
+      if (!feedFresh[key] && Date.now() - s.t > 20 * 60e3) { feedFresh[key] = 1; setTimeout(function () { net().catch(function () {}); }, 3000); }
+      return s.v;
+    }, net);
+  }
   function unjson(s) { try { return JSON.parse('"' + s + '"'); } catch (e) { return s; } }
   function fixUrl(u) { return u && u.indexOf('//') === 0 ? 'https:' + u : u; }
 
