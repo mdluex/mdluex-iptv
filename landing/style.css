@@ -38,14 +38,11 @@ html[lang="ar"] h1, html[lang="ar"] h2, html[lang="ar"] h3 { text-transform: non
 .skip:focus { top: 8px; }
 
 /* top bar */
-/* stays at the top while the page scrolls; shrinks a little once the page has moved */
+/* stays at the top while the page scrolls; gets a line under it once the page has moved (its height never changes: a shrinking bar moves the page and makes it flicker) */
 html { scroll-padding-top: 96px; }
 .topbar { position: sticky; top: 0; z-index: 20; background: var(--bg); border-bottom: 1px solid transparent; transition: border-color .2s ease, box-shadow .2s ease; }
 .topbar.scrolled { border-bottom-color: var(--line); box-shadow: 0 6px 20px rgba(40, 30, 20, .06); }
-.topbar-in { display: grid; grid-template-columns: auto 1fr auto; align-items: center; gap: 22px; padding-block: 20px; transition: padding .2s ease; }
-.topbar.scrolled .topbar-in { padding-block: 10px; }
-.topbar .logo { transition: height .2s ease; }
-.topbar.scrolled .logo { height: 36px; }
+.topbar-in { display: grid; grid-template-columns: auto 1fr auto; align-items: center; gap: 22px; padding-block: 16px; }
 .tools { display: flex; align-items: center; gap: 12px; }
 .brand { display: flex; align-items: center; gap: 14px; text-decoration: none; }
 .brand span { font-family: var(--display); font-weight: 800; font-size: 28px; letter-spacing: .01em; }
@@ -202,11 +199,9 @@ html { scroll-padding-top: 96px; }
   html { scroll-padding-top: 116px; }
   /* phone: logo and the two buttons on one row, the links on a row of their own that scrolls sideways if it must */
   .topbar-in { grid-template-columns: 1fr auto; grid-template-areas: "brand tools" "nav nav"; gap: 10px 12px; padding-block: 14px 8px; }
-  .topbar.scrolled .topbar-in { padding-block: 8px 6px; }
   .brand { grid-area: brand; gap: 10px; }
   .brand span { font-size: 23px; }
   .logo { height: 38px; }
-  .topbar.scrolled .logo { height: 30px; }
   .tools { grid-area: tools; gap: 6px; }
   .tools .pill { padding: 5px 12px; font-size: 15px; }
   .nav { grid-area: nav; justify-content: space-between; gap: 10px; font-size: 14px; overflow-x: auto; scrollbar-width: none; margin-inline: -4px; padding: 4px; }

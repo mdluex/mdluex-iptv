@@ -239,7 +239,7 @@
     });
   });
 
-  // the top bar stays on screen; once the page has moved it gets a line under it and shrinks a little
+  // the top bar stays on screen; once the page has moved it gets a line under it (same height, so nothing jumps)
   var bar = document.querySelector('.topbar');
   var onScroll = function () { bar.classList.toggle('scrolled', window.scrollY > 8); };
   window.addEventListener('scroll', onScroll, { passive: true });
