@@ -271,6 +271,11 @@ fn ffmpeg_args(o: &Opts, convert_video: bool, vtt: &PathBuf) -> Vec<String> {
     if o.url.starts_with("http") {
         a.extend(["-user_agent", UA, "-reconnect", "1", "-reconnect_streamed", "1", "-reconnect_on_network_error", "1", "-reconnect_delay_max", "10"].map(String::from));
     }
+    // some providers hide HLS pieces behind other file endings (.js, .png…); FFmpeg refuses those unless told not to.
+    // Only for HLS addresses: other inputs reject the option.
+    if o.url.split('?').next().unwrap_or("").to_ascii_lowercase().ends_with(".m3u8") {
+        a.extend(["-extension_picky", "0"].map(String::from));
+    }
     if o.ss > 0.5 && !o.live {
         a.extend(["-ss".into(), format!("{:.3}", o.ss)]);
     }

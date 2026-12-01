@@ -696,7 +696,7 @@
       function pvOpenAV(ch, box, my) {
         var av = webapis.avplay;
         try {
-          av.open(api.liveUrl({ stream_id: ch.id }, Store.settings().liveFormat));
+          av.open(api.liveUrl({ stream_id: ch.id }, api.liveFormat ? api.liveFormat() : Store.settings().liveFormat));
           var rc = screenRect(box);
           av.setDisplayRect(rc[0], rc[1], rc[2], rc[3]);   // the box is 16:9, like the channels
           try { av.setBufferingParam('PLAYER_BUFFER_FOR_PLAY', 'PLAYER_BUFFER_SIZE_IN_SECOND', 2); } catch (e) {}
@@ -722,7 +722,7 @@
           pvVideo.onplaying = function () { box.classList.remove('pv-loading'); box.classList.add('pv-playing'); };
           pvVideo.onerror = function () { box.classList.remove('pv-loading'); box.classList.remove('pv-playing'); };
           box.appendChild(pvVideo);
-          pvVideo.src = api.liveUrl({ stream_id: ch.id }, Platform.name === 'webos' ? Store.settings().liveFormat : 'm3u8');
+          pvVideo.src = api.liveUrl({ stream_id: ch.id }, Platform.name === 'webos' ? (api.liveFormat ? api.liveFormat() : Store.settings().liveFormat) : 'm3u8');
           var pr = pvVideo.play();
           // a browser that refuses sound before a key press still plays it muted
           if (pr && pr.catch) pr.catch(function () { if (my !== pvTok || !pvVideo) return; pvVideo.muted = true; var p2 = pvVideo.play(); if (p2 && p2.catch) p2.catch(function () {}); });
@@ -1545,7 +1545,7 @@
         App.toast('Lower quality uses less internet (for videos that offer several qualities)'); redraw();
       }));
       s.appendChild(setRow('Live TV stream type', set.liveFormat === 'm3u8' ? 'HLS (m3u8)' : 'MPEG-TS (ts)', function () {
-        Store.setSetting('liveFormat', set.liveFormat === 'm3u8' ? 'ts' : 'm3u8'); App.toast('Try HLS if channels freeze or fail'); redraw();
+        Store.setSetting('liveFormat', set.liveFormat === 'm3u8' ? 'ts' : 'm3u8'); if (App.api && App.api.setLiveFormat) App.api.setLiveFormat(null); App.toast('Try HLS if channels freeze or fail'); redraw();
       }));
 
       s.appendChild(h('h2', { text: T('Parental control') }));

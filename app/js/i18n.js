@@ -37,6 +37,11 @@ var I18N = (function () {
     'Server answered with error {0}': 'رد السيرفر بخطأ {0}', 'Server sent an empty reply': 'أرسل السيرفر ردًا فارغًا',
     'Server sent an unreadable reply': 'أرسل السيرفر ردًا غير مفهوم', 'Server took too long to answer': 'استغرق السيرفر وقتًا طويلًا للرد',
     'Cannot reach the server': 'لا يمكن الوصول إلى السيرفر', 'Server reply had no account information': 'رد السيرفر لا يحتوي على بيانات الحساب',
+    'The server is behind a protection page that apps cannot pass. Ask your provider for another server address.': 'السيرفر خلف صفحة حماية لا تستطيع التطبيقات تجاوزها. اطلب من مزود الخدمة عنوان سيرفر آخر.',
+    'This address answered with a web page, not IPTV data. Check the server address.': 'هذا العنوان رد بصفحة ويب وليس ببيانات IPTV. تأكد من عنوان السيرفر.',
+    'The server refused the connection (error {0}). Check the username and password, or ask your provider if your address is blocked.': 'رفض السيرفر الاتصال (خطأ {0}). تأكد من اسم المستخدم وكلمة المرور، أو اسأل مزود الخدمة إن كان عنوانك محظورًا.',
+    'Nothing found at this address (error 404). Check the server address and port.': 'لا يوجد شيء على هذا العنوان (خطأ 404). تأكد من عنوان السيرفر والمنفذ.',
+    "The provider's server has a problem (error {0}). This is on the provider's side: try again later or ask your provider.": 'سيرفر مزود الخدمة به مشكلة (خطأ {0}). المشكلة من جهة المزود: حاول لاحقًا أو تواصل مع مزود الخدمة.',
     /* home & cards */
     'Continue Watching': 'متابعة المشاهدة', 'Recently Added': 'المضاف حديثًا', 'Recently Added Movies': 'أفلام مضافة حديثًا',
     'Recently Updated Series': 'مسلسلات محدثة حديثًا', 'My List · Movies': 'قائمتي · أفلام', 'My List · Series': 'قائمتي · مسلسلات',

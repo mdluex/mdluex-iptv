@@ -338,6 +338,11 @@ var PlayerUI = (function () {
     text(t.slice(last));
   }
 
+  /* live TV format for the current server: what was found to work there, else the setting */
+  function liveFmt() { var a = App.api; return a && a.liveFormat ? a.liveFormat() : Store.settings().liveFormat; }
+  function curLiveFmt() { return S && S.fmtTry && S.channel && S.fmtTry.ch === S.channel.id ? S.fmtTry.f : liveFmt(); }
+  function setLiveFmt(f) { var a = App.api; if (a && a.setLiveFormat) a.setLiveFormat(f); else Store.setSetting('liveFormat', f); }
+
   /* ---------- player callbacks ---------- */
   function wire() {
     Player.on({
@@ -346,6 +351,11 @@ var PlayerUI = (function () {
         $('player-spinner').classList.add('hidden');
         if (!S) return;
         S.retried = false; applyPrefs();
+        if (S.kind === 'live' && S.channel) {
+          S.readyCh = S.channel.id;
+          // the other format played where the usual one failed: keep using it on this server
+          if (S.fmtTry && S.fmtTry.ch === S.channel.id) { setLiveFmt(S.fmtTry.f); S.fmtTry = null; }
+        }
         // playing again (also after an error): the timeline hides by itself as usual
         if (!S.blocking) showOsd();
         // a stream that plays well for half a minute starts with a fresh set of automatic retries
@@ -363,6 +373,16 @@ var PlayerUI = (function () {
     $('player-spinner').classList.add('hidden');
     /* A stream that breaks (dropped connection, a damaged piece of the file, the provider restarting) is reopened by
        itself, up to 3 times with growing waits, and continues from the same moment; only then the error shows. */
+    /* A channel that fails before it ever played: first try the other format (TS <-> HLS) at once. Some providers
+       now answer TS addresses with HLS; the one that works is then kept for this server. */
+    if (S.kind === 'live' && S.channel && S.readyCh !== S.channel.id && S.fmtFlipped !== S.channel.id && App.api && App.api.setLiveFormat) {
+      S.fmtFlipped = S.channel.id;
+      S.fmtTry = { ch: S.channel.id, f: liveFmt() === 'ts' ? 'm3u8' : 'ts' };
+      setTimeout(function () { if (S && !S.blocking) startStream(0); }, 300);
+      return;
+    }
+    // the other format failed too: go back to the usual one for the normal retries
+    if (S.kind === 'live' && S.channel && S.fmtTry && S.fmtTry.ch === S.channel.id) S.fmtTry = null;
     var n = S.errTries = (S.errTries || 0) + 1;
     if (S.kind !== 'yt' && n <= 3) {
       clearTimeout(S.okTimer);
@@ -375,8 +395,8 @@ var PlayerUI = (function () {
     var box = h('div', { class: 'err-box' }, [h('h2', { text: T('Playback problem') }), h('p', { text: msg })]);
     var row = h('div', { class: 'btn-row', style: { justifyContent: 'center' } });
     row.appendChild(Focus.make(h('div', { class: 'btn primary', text: T('Try again'), 'data-autofocus': '1' }), function () { box.remove(); S.blocking = false; S.retried = false; S.errTries = 0; startStream(S.kind === 'live' ? 0 : (S.lastPos || curTime())); }));
-    if (S.kind === 'live') row.appendChild(Focus.make(h('div', { class: 'btn', text: T('Switch to {0}', Store.settings().liveFormat === 'ts' ? 'HLS' : 'TS') }), function () {
-      Store.setSetting('liveFormat', Store.settings().liveFormat === 'ts' ? 'm3u8' : 'ts'); box.remove(); S.blocking = false; S.errTries = 0; startStream();
+    if (S.kind === 'live') row.appendChild(Focus.make(h('div', { class: 'btn', text: T('Switch to {0}', curLiveFmt() === 'ts' ? 'HLS' : 'TS') }), function () {
+      setLiveFmt(curLiveFmt() === 'ts' ? 'm3u8' : 'ts'); S.fmtTry = null; box.remove(); S.blocking = false; S.errTries = 0; startStream();
     }));
     if (S.kind === 'yt') row.appendChild(Focus.make(h('div', { class: 'btn', text: T('Open in YouTube app') }), function () { var id = S.video.id; exit(); Channel.openInYouTubeApp(id); }));
     row.appendChild(Focus.make(h('div', { class: 'btn', text: T('Exit') }), exit));
@@ -804,7 +824,7 @@ var PlayerUI = (function () {
     var api = App.api;
     if (S.kind === 'live') {
       var ch = S.channel;
-      S.url = api.liveUrl({ stream_id: ch.id }, Store.settings().liveFormat);
+      S.url = api.liveUrl({ stream_id: ch.id }, curLiveFmt());
       Store.pushRecentChannel({ id: ch.id, name: ch.name, icon: ch.icon, num: ch.num });
       buildLiveOsd(null); showOsd(5000);
       api.shortEpg(ch.id).then(function (epg) {

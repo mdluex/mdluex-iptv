@@ -29,17 +29,58 @@ var Api = (function () {
   /* worth trying again: no answer, too slow, an empty reply or a busy server (5xx) — not a wrong login */
   function transient(e) { return e && (e.kind === 'network' || e.kind === 'timeout' || e.kind === 'empty' || (e.kind === 'http' && e.status >= 500)); }
 
+  /* At most two requests to the provider at a time. Many panels ban an address for a while when it sends a burst
+     (a flood guard): the app then "can't connect" at all until the ban ends. */
+  var running = 0, waiting = [];
+  function slot() {
+    if (running < 2) { running++; return Promise.resolve(); }
+    return new Promise(function (r) { waiting.push(r); });
+  }
+  function free() { var n = waiting.shift(); if (n) n(); else running--; }
+  function limited(fn) {
+    return slot().then(function () {
+      return fn().then(function (v) { free(); return v; }, function (e) { free(); throw e; });
+    });
+  }
+
+  /* JSON, also when the panel puts something before it (a byte-order mark, a PHP warning, spaces) */
+  function parseLoose(txt) {
+    txt = txt.replace(/^﻿/, '');
+    try { return JSON.parse(txt); } catch (e) {}
+    var i = txt.search(/[\[{]/), j = Math.max(txt.lastIndexOf('}'), txt.lastIndexOf(']'));
+    if (i >= 0 && j > i) { try { return JSON.parse(txt.slice(i, j + 1)); } catch (e) {} }
+    if (/<html|<!doctype/i.test(txt)) {
+      // a web page instead of data: usually a protection page or a wrong address
+      throw new ApiError(/cloudflare|just a moment|attention required|captcha/i.test(txt)
+        ? T('The server is behind a protection page that apps cannot pass. Ask your provider for another server address.')
+        : T('This address answered with a web page, not IPTV data. Check the server address.'), 'parse');
+    }
+    throw new ApiError(T('Server sent an unreadable reply'), 'parse');
+  }
+  function httpError(status) {
+    var he;
+    if (status === 401 || status === 403) he = new ApiError(T('The server refused the connection (error {0}). Check the username and password, or ask your provider if your address is blocked.', status), 'http');
+    else if (status === 404) he = new ApiError(T('Nothing found at this address (error 404). Check the server address and port.'), 'http');
+    else if (status >= 500) he = new ApiError(T("The provider's server has a problem (error {0}). This is on the provider's side: try again later or ask your provider.", status), 'http');
+    else he = new ApiError(T('Server answered with error {0}', status), 'http');
+    he.status = status;
+    return he;
+  }
+
   function getJSON(url, timeout) {
+    return limited(function () { return getJSONNow(url, timeout); });
+  }
+  function getJSONNow(url, timeout) {
     var ctl = typeof AbortController !== 'undefined' ? new AbortController() : null;
     var timer = setTimeout(function () { if (ctl) ctl.abort(); }, timeout);
     return fetch(url, { signal: ctl ? ctl.signal : undefined, cache: 'no-store' })
       .then(function (r) {
-        if (!r.ok) { var he = new ApiError(T('Server answered with error {0}', r.status), 'http'); he.status = r.status; throw he; }
+        if (!r.ok) throw httpError(r.status);
         return r.text();
       })
       .then(function (txt) {
         if (!txt || !txt.trim()) throw new ApiError(T('Server sent an empty reply'), 'empty');
-        try { return JSON.parse(txt); } catch (e) { throw new ApiError(T('Server sent an unreadable reply'), 'parse'); }
+        return parseLoose(txt);
       })
       .catch(function (e) {
         if (e instanceof ApiError) throw e;
@@ -96,8 +137,10 @@ var Api = (function () {
     var attempt = 0;
     function run() {
       return waitOnline().then(function () { return getJSON(self.url(params), timeout); }).catch(function (e) {
-        // only passing problems are retried: 1 s, 2 s, 4 s (+ a little randomness so many TVs don't retry together)
-        if (transient(e) && attempt++ < retries) return sleep(1000 * Math.pow(2, attempt - 1) + Math.random() * 400).then(run);
+        // only passing problems are retried: 1 s, 2 s, 4 s (+ a little randomness so many TVs don't retry together).
+        // A server error (5xx) is retried once, after 3 s: hammering a struggling panel gets the address banned.
+        var max = e && e.kind === 'http' ? Math.min(retries, 1) : retries;
+        if (transient(e) && attempt++ < max) return sleep((e.kind === 'http' ? 3000 : 1000 * Math.pow(2, attempt - 1)) + Math.random() * 400).then(run);
         throw e;
       });
     }
@@ -117,6 +160,9 @@ var Api = (function () {
     var self = this;
     function check(d) {
       if (!d || typeof d !== 'object' || !d.user_info) throw new ApiError(T('Server reply had no account information'), 'noinfo');
+      // the account only allows HLS: use it for live TV on this server (unless a format was already found to work)
+      var f = d.user_info.allowed_output_formats;
+      if (Array.isArray(f) && f.length && f.indexOf('ts') < 0 && f.indexOf('m3u8') >= 0 && !self.savedLiveFormat()) self.setLiveFormat('m3u8');
       return d;
     }
     return this.call({}, { ttl: 0, retries: 3, timeout: 20000 }).then(check, function (e) {
@@ -127,6 +173,12 @@ var Api = (function () {
       return self.call({}, { ttl: 0, retries: 1, timeout: 15000 }).then(check, function () { self.base = orig; throw e; });
     });
   };
+  /* Live TV format that works on this server (TS or HLS), found by the player and kept per server and user.
+     Some providers now answer a .ts address with HLS (often with pieces named .js): TS players can't play that. */
+  Xtream.prototype.fmtKey = function () { return 'mdx-livefmt:' + normalizeServer(this.pl.server) + ':' + this.pl.username; };
+  Xtream.prototype.savedLiveFormat = function () { try { return localStorage.getItem(this.fmtKey()); } catch (e) { return null; } };
+  Xtream.prototype.setLiveFormat = function (f) { try { if (f) localStorage.setItem(this.fmtKey(), f); else localStorage.removeItem(this.fmtKey()); } catch (e) {} };
+  Xtream.prototype.liveFormat = function () { return this.savedLiveFormat() || Store.settings().liveFormat; };
   function arr(v) { return Array.isArray(v) ? v : (v && typeof v === 'object' ? Object.keys(v).map(function (k) { return v[k]; }) : []); }
   Xtream.prototype.liveCategories = function () { return this.call({ action: 'get_live_categories' }).then(arr); };
   Xtream.prototype.vodCategories = function () { return this.call({ action: 'get_vod_categories' }).then(arr); };
