@@ -99,6 +99,7 @@ var PlayerUI = (function () {
     var muteB = pcBtn(Store.settings().muted ? PC_ICON.mute : PC_ICON.vol, 'Mute', function (b) {
       var m = !Store.settings().muted; Store.setSetting('muted', m);
       var vv = pcVideo(); if (vv) vv.muted = m;
+      if (S && S.kind === 'yt') ytSend({ cmd: m ? 'mute' : 'unmute' });   // YouTube plays in its own frame
       b.innerHTML = m ? PC_ICON.mute : PC_ICON.vol;
     });
     var paintRange = function () { range.style.setProperty('--v', range.value + '%'); };
@@ -108,6 +109,10 @@ var PlayerUI = (function () {
       var val = +range.value / 100, vv = pcVideo();
       Store.setSetting('volume', val);
       if (vv) { vv.volume = val; if (val > 0 && vv.muted) { vv.muted = false; Store.setSetting('muted', false); muteB.innerHTML = PC_ICON.vol; } }
+      if (S && S.kind === 'yt') {
+        ytSend({ cmd: 'volume', v: Math.round(val * 100) });
+        if (val > 0 && Store.settings().muted) { Store.setSetting('muted', false); muteB.innerHTML = PC_ICON.vol; ytSend({ cmd: 'unmute' }); }
+      }
       showOsd();
     });
     range.addEventListener('click', function (e) { e.stopPropagation(); });
@@ -212,25 +217,28 @@ var PlayerUI = (function () {
     var hints = h('div', { class: 'osd-hints' });
     var list = [['OK', 'Play / Pause'], ['◀ ▶', 'Seek'], ['▲', 'Audio · Subtitles · More'], ['BACK', 'Exit']];
     if (S.kind === 'episode') { list.splice(3, 0, ['▼', 'Episodes']); if (Platform.colorKeys) list.splice(4, 0, ['CH ▲▼', 'Next / previous episode']); }
+    if (S.kind === 'yt' && (S.nextEp || S.prevEp)) list.splice(3, 0, ['▼', 'Next / previous video']);
     list.forEach(function (x) { hints.appendChild(h('div', { class: 'hint' }, [h('span', { class: 'key', text: x[0] }), h('span', { text: T(x[1]) })])); });
     var bottom = h('div', { class: 'osd-bottom' }, [bar, h('div', { class: 'osd-times' }, [tCur, tLeft]), hints]);
-    /* episodes: [Previous] [All episodes] [Next] (▼ to reach them). From Kerolosashraf7 (issue #3). */
+    /* episodes: [Previous] [All episodes] [Next] (▼ to reach them). From Kerolosashraf7 (issue #3).
+       YouTube: [Previous video] [Next video] of the same channel, once the channel's list is known. */
     S.epBtns = null; S.epSel = null;
-    if (S.kind === 'episode') {
-      var epLabel = function (x) { return T('S{0}:E{1}', x.season, x.ep.episode_num || '') + (x.ep.title ? ' · ' + x.ep.title : ''); };
+    var isYt = S.kind === 'yt';
+    if (S.kind === 'episode' || (isYt && (S.nextEp || S.prevEp))) {
+      var epLabel = function (x) { return x.yt ? x.yt.title : T('S{0}:E{1}', x.season, x.ep.episode_num || '') + (x.ep.title ? ' · ' + x.ep.title : ''); };
       var mk = function (which, x, action) {
         var b = h('div', { class: 'ep-btn ' + which + (x ? '' : ' disabled') }, [
           h('span', { class: 'ico', html: EP_ICON[which] }),
-          h('span', { class: 'txt' }, [h('span', { class: 'lab', text: T(which === 'prev' ? 'Previous episode' : 'Next episode') }),
+          h('span', { class: 'txt' }, [h('span', { class: 'lab', text: T(which === 'prev' ? (isYt ? 'Previous video' : 'Previous episode') : (isYt ? 'Next video' : 'Next episode')) }),
             h('span', { class: 'name', text: x ? epLabel(x) : T('None'), dir: 'auto' })])]);
         if (x) Focus.make(b, action);   // tappable on touchscreens
         return b;
       };
-      var listBtn = Focus.make(h('div', { class: 'ep-btn list' }, [h('span', { class: 'ico', html: EP_ICON.list }),
+      var listBtn = isYt ? null : Focus.make(h('div', { class: 'ep-btn list' }, [h('span', { class: 'ico', html: EP_ICON.list }),
         h('span', { class: 'txt' }, [h('span', { class: 'lab', text: T('All episodes') }), h('span', { class: 'name', text: T('Season {0}', (S.meta && S.meta.season) || '') })])]),
         function () { openEpPanel(); });
       S.epBtns = { prev: mk('prev', S.prevEp, function () { playPrev(); }), list: listBtn, next: mk('next', S.nextEp, function () { playNext(); }) };
-      bottom.appendChild(h('div', { class: 'osd-eps' }, [S.epBtns.prev, S.epBtns.list, S.epBtns.next]));
+      bottom.appendChild(h('div', { class: 'osd-eps' }, [S.epBtns.prev, S.epBtns.list, S.epBtns.next].filter(Boolean)));
     }
     var center = h('div', { class: 'osd-center hidden' });
     osd.appendChild(top); osd.appendChild(center); osd.appendChild(bottom);
@@ -410,12 +418,13 @@ var PlayerUI = (function () {
     if (S.kind === 'live') { onError('The channel stopped.'); return; }
     markDone();
     if (S.kind === 'episode' && S.nextEp && Store.settings().autoNext) { showNextUp(true); return; }
+    if (S.kind === 'yt' && S.nextEp && ytAutoNext()) { showNextUp(true); return; }
     exit();
   }
 
   /* ---------- next episode ---------- */
   function maybeShowNextUp() {
-    if (!S || S.kind !== 'episode' || !S.nextEp || S.nextShown) return;
+    if (!S || (S.kind !== 'episode' && S.kind !== 'yt') || !S.nextEp || S.nextShown) return;
     var d = curDur(), t = curTime();
     if (d > 60000 && d - t < 25000) showNextUp(false);
   }
@@ -423,9 +432,9 @@ var PlayerUI = (function () {
     if (!S || S.nextShown === 'ended') return;
     S.nextShown = ended ? 'ended' : 'soon';
     var old = osd.querySelector('.next-up'); if (old) old.remove();
-    var n = S.nextEp, left = 10;
-    var lab = h('div', { class: 'l', text: ended ? T('Next episode in {0}s', left) : T('Up next') });
-    var box = h('div', { class: 'next-up' }, [lab, h('div', { class: 't', text: T('S{0}:E{1}', n.season, n.ep.episode_num || '') + ' · ' + (n.ep.title || ''), dir: 'auto' })]);
+    var n = S.nextEp, left = 10, inMsg = n.yt ? 'Next video in {0}s' : 'Next episode in {0}s';
+    var lab = h('div', { class: 'l', text: ended ? T(inMsg, left) : T('Up next') });
+    var box = h('div', { class: 'next-up' }, [lab, h('div', { class: 't', text: n.yt ? n.yt.title : T('S{0}:E{1}', n.season, n.ep.episode_num || '') + ' · ' + (n.ep.title || ''), dir: 'auto' })]);
     var row = h('div', { class: 'btn-row' });
     var playNow = Focus.make(h('div', { class: 'btn primary small', text: T('Play next') }), function () { playNext(); });
     row.appendChild(playNow);
@@ -436,7 +445,7 @@ var PlayerUI = (function () {
     Focus.set(playNow);
     clearInterval(nextTimer);
     if (ended) nextTimer = setInterval(function () {
-      left--; lab.textContent = T('Next episode in {0}s', left);
+      left--; lab.textContent = T(inMsg, left);
       if (left <= 0) { clearInterval(nextTimer); playNext(); }
     }, 1000);
   }
@@ -517,17 +526,18 @@ var PlayerUI = (function () {
     if (!S || !S.prevEp) return;
     clearInterval(nextTimer);
     save(true);
+    if (S.prevEp.yt) { ytGo(S.prevEp.yt); return; }
     var ctx = S.ctx, p = S.prevEp;
     playEpisode({ series: ctx.series, info: ctx.info, season: p.season, epId: p.ep.id, backdrop: ctx.backdrop }, resumeAt(p.ep));
   }
   function epMode(sel) {
     if (!S || !S.epBtns) return;
     S.epSel = sel;
-    ['prev', 'list', 'next'].forEach(function (w) { S.epBtns[w].classList.toggle('sel', sel === w); });
+    ['prev', 'list', 'next'].forEach(function (w) { if (S.epBtns[w]) S.epBtns[w].classList.toggle('sel', sel === w); });
     if (sel) showOsd(0); else showOsd();
   }
   function epKey(c) {
-    var order = ['prev', 'list', 'next'].filter(function (w) { return w === 'list' || (w === 'prev' ? S.prevEp : S.nextEp); });
+    var order = ['prev', 'list', 'next'].filter(function (w) { return w === 'list' ? !!S.epBtns.list : (w === 'prev' ? S.prevEp : S.nextEp); });
     var at = order.indexOf(S.epSel);
     if (I18N.rtl && (c === K.LEFT || c === K.RIGHT)) c = c === K.LEFT ? K.RIGHT : K.LEFT;   // the row runs right-to-left in Arabic
     if (c === K.LEFT && at > 0) epMode(order[at - 1]);
@@ -540,6 +550,7 @@ var PlayerUI = (function () {
     if (!S || !S.nextEp) return;
     clearInterval(nextTimer);
     if (!S.nextShown || S.nextShown === 'soon') markDone();
+    if (S.nextEp.yt) { ytGo(S.nextEp.yt); return; }
     var ctx = S.ctx, n = S.nextEp;
     playEpisode({ series: ctx.series, info: ctx.info, season: n.season, epId: n.ep.id, backdrop: ctx.backdrop }, resumeAt(n.ep));
   }
@@ -576,7 +587,7 @@ var PlayerUI = (function () {
       case K.LEFT: case K.RIGHT: stepSeek(c === K.RIGHT ? 1 : -1, e.repeat); return true;
       case K.FF: case K.RW: jump(c === K.FF ? 30000 : -30000); return true;
       case K.UP: case K.INFO: optionsMenu(); return true;
-      case K.DOWN: if (S.epBtns) epMode(S.nextEp ? 'next' : 'list'); else showOsd(); return true;
+      case K.DOWN: if (S.epBtns) epMode(S.nextEp ? 'next' : S.epBtns.list ? 'list' : 'prev'); else showOsd(); return true;
       case K.CHUP: if (S.nextEp) playNext(); return true;
       case K.CHDN: if (S.prevEp) playPrev(); return true;
       case K.GREEN: if (S.prevEp) playPrev(); return true;
@@ -902,7 +913,11 @@ var PlayerUI = (function () {
     if (!yt.frame || e.source !== yt.frame.contentWindow) return;
     var m; try { m = JSON.parse(e.data); } catch (x) { return; }
     if (!m || m.src !== 'mdx-yt' || !S || S.kind !== 'yt') return;
-    if (m.ev === 'ready') clearTimeout(yt.readyTimer);
+    if (m.ev === 'ready') {
+      clearTimeout(yt.readyTimer);
+      // Windows: the app's volume and mute apply to YouTube too
+      if (PC) { ytSend({ cmd: 'volume', v: Math.round(pcVolume() * 100) }); if (Store.settings().muted) ytSend({ cmd: 'mute' }); }
+    }
     if (m.ev === 'time') {
       var nt = (m.t || 0) * 1000;
       // the video is really moving: hide the spinner/cover right away (don't wait for the "playing" event)
@@ -917,10 +932,10 @@ var PlayerUI = (function () {
     // an ad: the app's controls step aside so YouTube's ad box (and its Skip button) can be seen and clicked
     if (m.ev === 'ad') {
       $('yt-holder').classList.toggle('ad', !!m.on);
-      // the ad itself must be seen (YouTube says "unstarted" all through an ad before the video): no cover, no
-      // spinner, and the "did not start" timer stops — the video follows the ad by itself
+      // the player page covers the ad with its own "your video starts after the ad" screen and mutes it: the app's
+      // cover and spinner step aside for it, and the "did not start" timer stops — the video follows the ad by itself
       if (m.on) { $('yt-holder').classList.remove('covered'); $('player-spinner').classList.add('hidden'); clearTimeout(yt.readyTimer); }
-      if (m.on) { if (!S.blocking) osd.classList.add('off'); if (!yt.adSeen) { yt.adSeen = true; App.toast('Ad: your video starts right after it', 5000); } }
+
     }
     if (m.ev === 'state') {
       yt.state = m.state;
@@ -957,6 +972,7 @@ var PlayerUI = (function () {
     applyYtQuality(yt.frame);
     holder.appendChild(yt.frame);
     if (startMs > 0) App.toast(T('Resuming from {0}', fmtTime(startMs)));
+    ytFindNeighbours(v);
     clearTimeout(yt.readyTimer);
     yt.readyTimer = setTimeout(function () {
       if (S && S.kind === 'yt' && yt.state !== 1) onError('YouTube did not start. Check the internet connection, or open it in the YouTube app.');
@@ -1010,6 +1026,53 @@ var PlayerUI = (function () {
         if (it.a === 'app') { var id = S.video.id; exit(); Channel.openInYouTubeApp(id); }
         showOsd();
       });
+    });
+  }
+
+  /* ---------- the next video from the same channel ----------
+     The channel's videos (newest first, as on its page): "next" is the one after the current, i.e. the next older.
+     A video opened from Continue Watching doesn't say its channel: YouTube's oEmbed names it, then it is looked up. */
+  var ytLists = {};
+  function ytChannelId(v) {
+    if (v.chId) return Promise.resolve(v.chId);
+    return fetch('https://www.youtube.com/oembed?format=json&url=' + encodeURIComponent('https://www.youtube.com/watch?v=' + v.id))
+      .then(function (r) { if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); })
+      .then(function (o) { return Channel.resolve(o.author_url || ''); })
+      .then(function (found) { var id = found && found[0] && found[0].id; if (!id) throw new Error('no channel'); v.chId = id; return id; });
+  }
+  function ytChannelList(v) {
+    return ytChannelId(v).then(function (id) {
+      if (!ytLists[id]) ytLists[id] = Channel.of(id).tabs().catch(function (e) { delete ytLists[id]; throw e; });
+      return ytLists[id];
+    }).then(function (t) {
+      var short = v.short || Channel.isShort(v.id);
+      var list = (short ? t.shorts : t.videos) || [];
+      return list.map(function (x) {
+        if (!short || x.short) return x;
+        var c = {}; for (var k in x) c[k] = x[k]; c.short = true; return c;   // (no Object.assign on older TVs)
+      });
+    });
+  }
+  // the videos before and after this one in its channel's list (null when there is none)
+  function ytNeighbours(v) {
+    return ytChannelList(v).then(function (list) {
+      for (var i = 0; i < list.length; i++) if (list[i].id === v.id) return { prev: list[i - 1] || null, next: list[i + 1] || null };
+      return { prev: null, next: null };
+    }, function () { return { prev: null, next: null }; });
+  }
+  function ytAutoNext() { return Store.settings().ytAutoNext !== false; }
+  function ytGo(v) { var p = Store.progress('yt:' + v.id); playYouTube(v, Store.inProgress(p) ? p.pos : 0); }
+  // once the channel's list is known, the Previous / Next video buttons appear under the timeline
+  function ytFindNeighbours(v) {
+    var mine = S;
+    ytNeighbours(v).then(function (nb) {
+      if (!S || S !== mine || (!nb.prev && !nb.next)) return;
+      S.prevEp = nb.prev ? { yt: nb.prev } : null;
+      S.nextEp = nb.next ? { yt: nb.next } : null;
+      if (S.epSel || S.nextShown) return;
+      var off = osd.classList.contains('off');
+      buildVodOsd();
+      if (off) osd.classList.add('off');
     });
   }
 

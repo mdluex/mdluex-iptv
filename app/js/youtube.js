@@ -9,7 +9,8 @@ var Channel = (function () {
     o = o || {};
     return PLAYER_URL + '?v=' + encodeURIComponent(id) + '&mode=' + (o.mode || 'full') +
       (o.start ? '&start=' + o.start : '') + (o.random ? '&random=1' : '') +
-      (o.fit ? '&fit=1' : '') + (o.q ? '&q=' + o.q : '');
+      (o.fit ? '&fit=1' : '') + (o.q ? '&q=' + o.q : '') +
+      (typeof I18N !== 'undefined' && I18N.lang ? '&lang=' + I18N.lang : '');   // the page's own texts (the ad screen)
   }
 
   function thumb(id, big) { return 'https://i.ytimg.com/vi/' + id + '/' + (big ? 'maxresdefault' : 'hqdefault') + '.jpg'; }
@@ -20,7 +21,8 @@ var Channel = (function () {
     var name = (doc.getElementsByTagName('title')[0] || {}).textContent || '';
     var videos = Array.prototype.map.call(entries, function (e) {
       function tag(t) { var n = e.getElementsByTagName(t)[0]; return n ? n.textContent : ''; }
-      return { id: tag('yt:videoId') || tag('videoId'), title: tag('title'), published: tag('published'), desc: tag('media:description').slice(0, 400), ch: tag('name') };
+      return { id: tag('yt:videoId') || tag('videoId'), title: tag('title'), published: tag('published'), desc: tag('media:description').slice(0, 400), ch: tag('name'),
+        chId: tag('yt:channelId') || tag('channelId') };
     });
     return { name: name, videos: videos };
   }
@@ -78,7 +80,7 @@ var Channel = (function () {
         .catch(function () { return fallback; })
         .then(function (d) {
           if (!d.name) d.name = knownName || 'YouTube';
-          d.videos.forEach(function (v) { if (!v.ch) v.ch = d.name; });
+          d.videos.forEach(function (v) { if (!v.ch) v.ch = d.name; if (!v.chId) v.chId = id; });
           cache = d; return d;
         });
     }
@@ -104,7 +106,7 @@ var Channel = (function () {
         r[1].forEach(function (v) { shortIds[v.id] = 1; });
         // channels without the "long videos" list: use the latest uploads that are not Shorts
         var vids = r[0] || r[3].videos.filter(function (v) { return !shortIds[v.id]; });
-        [vids, r[1]].forEach(function (l) { l.forEach(function (v) { if (!v.ch) v.ch = r[3].name; }); });
+        [vids, r[1]].forEach(function (l) { l.forEach(function (v) { if (!v.ch) v.ch = r[3].name; if (!v.chId) v.chId = id; }); });
         return { videos: vids, shorts: r[1], playlists: r[2] };
       });
       return tabsCache;
