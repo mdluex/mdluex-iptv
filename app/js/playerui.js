@@ -917,12 +917,16 @@ var PlayerUI = (function () {
     // an ad: the app's controls step aside so YouTube's ad box (and its Skip button) can be seen and clicked
     if (m.ev === 'ad') {
       $('yt-holder').classList.toggle('ad', !!m.on);
+      // the ad itself must be seen (YouTube says "unstarted" all through an ad before the video): no cover, no
+      // spinner, and the "did not start" timer stops — the video follows the ad by itself
+      if (m.on) { $('yt-holder').classList.remove('covered'); $('player-spinner').classList.add('hidden'); clearTimeout(yt.readyTimer); }
       if (m.on) { if (!S.blocking) osd.classList.add('off'); if (!yt.adSeen) { yt.adSeen = true; App.toast('Ad: your video starts right after it', 5000); } }
     }
     if (m.ev === 'state') {
       yt.state = m.state;
-      $('yt-holder').classList.toggle('covered', m.state !== 1);
-      $('player-spinner').classList.toggle('hidden', m.state !== 3 && m.state !== -1);
+      var inAd = $('yt-holder').classList.contains('ad');
+      $('yt-holder').classList.toggle('covered', m.state !== 1 && !inAd);
+      $('player-spinner').classList.toggle('hidden', inAd || (m.state !== 3 && m.state !== -1));
       if (m.state === 1) clearTimeout(yt.readyTimer);
     }
     if (m.ev === 'info') { var w = infoWaiters.splice(0); w.forEach(function (fn) { fn(m); }); }

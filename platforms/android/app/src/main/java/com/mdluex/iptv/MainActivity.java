@@ -284,8 +284,13 @@ public class MainActivity extends Activity {
         surface.setLayoutParams(lp);
     }
 
-    private void startPlayer(String url, long startMs, boolean live) {
+    private void startPlayer(String url, long startMs, boolean live) { startPlayer(url, startMs, live, false); }
+
+    /* asHls: play the address as HLS whatever its name says. Some servers answer a .ts (or .mp4/.mkv) address with
+       an HLS playlist; ExoPlayer then fails with PARSING_CONTAINER_UNSUPPORTED, and the same address is tried as HLS. */
+    private void startPlayer(String url, long startMs, boolean live, boolean asHls) {
         releasePlayer();
+        final String srcUrl = url; final long srcStart = startMs; final boolean srcLive = live, srcHls = asHls;
         DefaultHttpDataSource.Factory http = new DefaultHttpDataSource.Factory()
                 .setUserAgent("MdluexIPTV-AndroidTV/" + BuildConfigVersion.NAME)
                 .setAllowCrossProtocolRedirects(true) // load-balancer redirects
@@ -319,7 +324,7 @@ public class MainActivity extends Activity {
         applyMaxHeight();
         player.setVideoSurfaceView(surface);
         MediaItem.Builder item = new MediaItem.Builder().setUri(Uri.parse(url));
-        if (url.toLowerCase().contains(".m3u8")) item.setMimeType(MimeTypes.APPLICATION_M3U8);
+        if (asHls || url.toLowerCase().contains(".m3u8")) item.setMimeType(MimeTypes.APPLICATION_M3U8);
         item.setLiveConfiguration(new MediaItem.LiveConfiguration.Builder().setMinPlaybackSpeed(1f).setMaxPlaybackSpeed(1f).build());
         player.addListener(new Player.Listener() {
             boolean readySent = false;
@@ -332,6 +337,12 @@ public class MainActivity extends Activity {
                 if (st == Player.STATE_ENDED) js("end", 0);
             }
             @Override public void onPlayerError(PlaybackException err) {
+                if (!srcHls && !srcUrl.toLowerCase().contains(".m3u8")
+                        && err.errorCode == PlaybackException.ERROR_CODE_PARSING_CONTAINER_UNSUPPORTED) {
+                    long at = srcLive || player == null ? 0 : Math.max(srcStart, player.getCurrentPosition());
+                    main.post(() -> startPlayer(srcUrl, at, srcLive, true));
+                    return;
+                }
                 js("error", "Playback error: " + err.getErrorCodeName());
             }
             @Override public void onCues(CueGroup cues) {

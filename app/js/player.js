@@ -444,6 +444,9 @@ var Player = (function () {
     };
     video.onerror = function () {
       if (my !== pc.sid) return;
+      // a live channel FFmpeg could not open: play it the way the Live TV preview does (the window's own HLS
+      // player), which some servers accept when FFmpeg is turned away
+      if (pc.opts.live && !pc.ready && !pc.webTried && pcWebFallback(my)) return;
       emit('error', (pc.info && pc.info.error) || T('Could not open the stream ({0})', 'FFmpeg'));
     };
     emit('buffering', true);
@@ -462,9 +465,25 @@ var Player = (function () {
       });
     }, 700);
   }
+  // the HLS address of a live channel: itself, or an Xtream /live/…/<id>.ts address asked for as .m3u8
+  function pcHlsOf(url) {
+    if (isHls(url)) return url;
+    return /\/live\/[^\/?#]+\/[^\/?#]+\/\d+\.ts(\?|$)/.test(url) ? url.replace(/\.ts(\?|$)/, '.m3u8$1') : null;
+  }
+  function pcWebFallback(my) {
+    var hls = pcHlsOf(pc.url), v = document.getElementById('html5-player');
+    if (!hls || !v.canPlayType || !v.canPlayType('application/vnd.apple.mpegurl')) return false;
+    pc.webTried = true;
+    pcGet('/stop', function () {});
+    clearInterval(pc.poll);
+    pc.ss = 0;
+    H5.open(hls, 0, pc.opts);
+    v.onerror = function () { if (my === pc.sid) emit('error', T('Could not open the stream ({0})', 'FFmpeg')); };
+    return true;
+  }
   var PC = {
     open: function (url, startMs, opts) {
-      pc.url = url; pc.opts = opts || {}; pc.info = null; pc.audio = 0; pc.sub = -1;
+      pc.url = url; pc.opts = opts || {}; pc.info = null; pc.audio = 0; pc.sub = -1; pc.webTried = false;
       pcStart(startMs || 0);
     },
     paused: function () { return video && video.paused; },

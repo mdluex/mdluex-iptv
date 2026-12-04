@@ -105,9 +105,10 @@ var App = (function () {
       return;
     }
     // LG / Android: scale the full-HD layout to the window width only (an on-screen keyboard must not shrink it)
-    // old LG TVs with a 1280x720 app screen report a 1920-wide window: use the real screen width then
+    // the window's width, not screen.width: LG TVs whose graphics run at 1280x720 still give the app (resolution
+    // 1920x1080 in appinfo.json) a 1920-wide window and fit it to the screen themselves; sizing to screen.width there
+    // drew the app at two-thirds size in the top-left corner
     var w = window.innerWidth;
-    if (Platform.name === 'webos' && window.screen && screen.width && w > screen.width) w = screen.width;
     var s = Platform.keepFullHD ? w / 1920 : Math.min(w / 1920, window.innerHeight / 1080);
     if (Platform.keepFullHD) {
       st.style.transform = 'scale(' + s + ')'; st.style.left = '0px'; st.style.top = '0px';
