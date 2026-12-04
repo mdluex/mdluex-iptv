@@ -219,6 +219,41 @@ var Channel = (function () {
     });
   }
 
+  /* ---------- a video's own stream, without YouTube's player (and so without its ads) ----------
+     For Samsung and LG, where an app can't get inside YouTube's player. YouTube's player service is asked as its
+     Android app asks: it answers with the video's address. Without YouTube's own security token only the 360p
+     stream (picture and sound together) can be downloaded in full; HD is refused after the first piece. Live
+     videos come as HLS. TV apps may read other sites (no CORS); in a desktop browser this fails, and the app
+     falls back to YouTube's player. */
+  var YT_APP = { clientName: 'ANDROID', clientVersion: '20.10.38', androidSdkVersion: 30, osName: 'Android', osVersion: '11' };
+  function stream(id) {
+    return new Promise(function (resolve, reject) {
+      var x = new XMLHttpRequest();
+      x.open('POST', 'https://www.youtube.com/youtubei/v1/player?prettyPrint=false', true);
+      x.setRequestHeader('Content-Type', 'application/json');
+      x.setRequestHeader('X-Youtube-Client-Name', '3');
+      x.setRequestHeader('X-Youtube-Client-Version', YT_APP.clientVersion);
+      x.timeout = 12000;
+      x.onload = function () {
+        var d; try { d = JSON.parse(x.responseText); } catch (e) { reject(new Error('bad answer')); return; }
+        var ps = d.playabilityStatus || {}, sd = d.streamingData || {};
+        if (ps.status !== 'OK') { reject(new Error(ps.reason || ps.status || 'not playable')); return; }
+        var live = !!(d.videoDetails && d.videoDetails.isLive);
+        if (live && sd.hlsManifestUrl) { resolve({ url: sd.hlsManifestUrl, live: true }); return; }
+        var muxed = (sd.formats || []).filter(function (f) { return f.url && /^video\/mp4/.test(f.mimeType || ''); })
+          .sort(function (a, b) { return (b.height || 0) - (a.height || 0); });
+        if (!muxed.length) { reject(new Error('no stream')); return; }
+        resolve({ url: muxed[0].url, live: false, height: muxed[0].height || 360,
+          duration: (+(d.videoDetails && d.videoDetails.lengthSeconds) || 0) * 1000 });
+      };
+      x.onerror = x.ontimeout = function () { reject(new Error('network')); };
+      var hl = typeof I18N !== 'undefined' && I18N.lang === 'ar' ? 'ar' : 'en';
+      var client = {}; for (var k in YT_APP) client[k] = YT_APP[k];
+      client.hl = hl;
+      x.send(JSON.stringify({ context: { client: client }, videoId: id, contentCheckOk: true, racyCheckOk: true }));
+    });
+  }
+
   /* ---------- YouTube IFrame API ---------- */
   var apiPromise = null;
   function loadApi() {
@@ -332,6 +367,6 @@ var Channel = (function () {
 
   var mdluex = of(CHANNEL_ID);
   return { load: mdluex.load, featured: mdluex.featured, tabs: mdluex.tabs, of: of, userChannels: userChannels, allChannels: allChannels,
-    addChannel: addChannel, removeChannel: removeChannel, avatar: avatar, search: search, resolve: resolve, isShort: isShort, shortThumb: shortThumb, thumb: thumb, playerUrl: playerUrl, preview: { play: previewPlay, stop: pvStop, destroy: pvDestroy, suspend: pvSuspend }, loadApi: loadApi, openInYouTubeApp: openInYouTubeApp, CHANNEL_ID: CHANNEL_ID };
+    addChannel: addChannel, removeChannel: removeChannel, avatar: avatar, search: search, resolve: resolve, isShort: isShort, shortThumb: shortThumb, thumb: thumb, playerUrl: playerUrl, stream: stream, preview: { play: previewPlay, stop: pvStop, destroy: pvDestroy, suspend: pvSuspend }, loadApi: loadApi, openInYouTubeApp: openInYouTubeApp, CHANNEL_ID: CHANNEL_ID };
 })();
 var Preview = Channel.preview;

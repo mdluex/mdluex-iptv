@@ -1596,6 +1596,11 @@
       s.appendChild(setRow('Auto-play next episode', set.autoNext ? 'On' : 'Off', function () { Store.setSetting('autoNext', !set.autoNext); redraw(); }, set.autoNext ? 'on' : ''));
       var ytAuto = set.ytAutoNext !== false;
       s.appendChild(setRow('Auto-play next YouTube video', ytAuto ? 'On' : 'Off', function () { Store.setSetting('ytAutoNext', !ytAuto); redraw(); }, ytAuto ? 'on' : ''));
+      // Samsung / LG: YouTube in the app's own player (360p, no ads) or in YouTube's player (HD, ads hidden and muted)
+      if (Platform.name === 'tizen' || Platform.name === 'webos') {
+        var noAds = set.ytNoAds !== false;
+        s.appendChild(setRow('YouTube without ads (360p)', noAds ? 'On' : 'Off', function () { Store.setSetting('ytNoAds', !noAds); redraw(); }, noAds ? 'on' : ''));
+      }
       // Windows app: a visible way to switch full screen (also F11; Esc leaves it)
       if (Platform.name === 'pc') s.appendChild(setRow('Full screen', MdxPC.full ? 'On (F11, Esc to leave)' : 'Off (F11)', function () {
         MdxPC.setFull(!MdxPC.full); setTimeout(redraw, 300);

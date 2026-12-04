@@ -18,7 +18,7 @@ var PlayerUI = (function () {
     applySubStyle();
     if (!Focus.hasLayer() || Focus.root() !== layer) Focus.pushLayer(layer);
     App.addKeyHandler(onKey);
-    App.onHide = function () { save(true); if (S && S.kind !== 'yt') Player.pause(); };
+    App.onHide = function () { save(true); if (S && (S.kind !== 'yt' || yt.direct)) Player.pause(); };
   }
   function teardown(refresh) {
     if (!S) return;
@@ -378,6 +378,13 @@ var PlayerUI = (function () {
   }
   function onError(msg) {
     if (!S) return;
+    if (S.kind === 'yt' && yt.direct && !S.ytEmbedded) {
+      S.ytEmbedded = true;
+      var at = S.lastPos || curTime() || 0;
+      Player.stop(); yt.direct = false;
+      ytEmbed(S.video, at);
+      return;
+    }
     $('player-spinner').classList.add('hidden');
     /* A stream that breaks (dropped connection, a damaged piece of the file, the provider restarting) is reopened by
        itself, up to 3 times with growing waits, and continues from the same moment; only then the error shows. */
@@ -955,16 +962,43 @@ var PlayerUI = (function () {
   }
   window.addEventListener('message', onYtMessage);
 
+  /* Samsung and LG: YouTube's player can't be kept from showing ads there, so the video's own stream plays in the
+     app's player (360p, no ads; see Channel.stream). "YouTube without ads" in Settings (on by default there) turns
+     it off for HD in YouTube's player, with any ad hidden and muted. Windows and Android remove the ads from
+     YouTube's player itself (app/js/ytclean.js), in HD. */
+  function ytDirectWanted() { return (Platform.name === 'tizen' || Platform.name === 'webos') && Store.settings().ytNoAds !== false; }
   function playYouTube(v, startMs) {
     common({ kind: 'yt', video: v, title: v.title, sub: v.ch || 'Mdluex Industries', key: 'yt:' + v.id,
       meta: { type: 'yt', id: v.id, title: v.title } });
-    yt.t = startMs || 0; yt.d = 0; yt.state = -1; yt.adSeen = false;
+    yt.t = startMs || 0; yt.d = 0; yt.state = -1; yt.adSeen = false; yt.direct = false;
+    if (ytDirectWanted()) { ytDirect(v, startMs); return; }
+    ytEmbed(v, startMs);
+  }
+  function ytDirect(v, startMs) {
+    var mine = S;
+    yt.direct = true;
+    $('player-spinner').classList.remove('hidden');
+    buildVodOsd(); showOsd();
+    if (startMs > 0) App.toast(T('Resuming from {0}', fmtTime(startMs)));
+    ytFindNeighbours(v);
+    Channel.stream(v.id).then(function (st) {
+      if (S !== mine) return;
+      S.url = st.url; S.durationHint = st.duration || 0;
+      Player.open(st.url, { startMs: st.live ? 0 : (startMs || 0), live: st.live, title: v.title, durationHint: S.durationHint });
+    }, function () {
+      if (S !== mine) return;
+      yt.direct = false; ytEmbed(v, startMs);   // YouTube refused: its own player then
+    });
+  }
+  function ytEmbed(v, startMs) {
+    yt.direct = false;
     var holder = $('yt-holder');
     holder.style.display = 'block';
     holder.innerHTML = '';
     holder.classList.add('covered');   // hidden until YouTube actually plays
     $('player-spinner').classList.remove('hidden');
     buildVodOsd(); showOsd();
+    if (yt.frame) yt.frame = null;
     yt.frame = document.createElement('iframe');
     yt.frame.setAttribute('allow', 'autoplay; encrypted-media');
     yt.frame.src = Channel.playerUrl(v.id, { mode: 'full', start: Math.floor((startMs || 0) / 1000),
@@ -1003,13 +1037,15 @@ var PlayerUI = (function () {
     });
   }
   function ytOptions() {
-    ytInfo().then(function (info) {
+    (yt.direct ? Promise.resolve(null) : ytInfo()).then(function (info) {
       if (!S || S.kind !== 'yt') return;
       info = info || { rates: [1], rate: 1, tracks: [], captions: null };
-      var q = ytQuality(), items = [{ head: 'Quality' }];
-      [['1080', '1080p (Full HD)'], ['720', '720p (recommended)'], ['480', '480p'], ['360', '360p (slow internet)']].forEach(function (x) {
+      var q = ytQuality(), items = [{ head: 'Quality' }], tv = Platform.name === 'tizen' || Platform.name === 'webos';
+      if (tv) items.push({ label: '360p · no ads', a: 'noads', v: true, checked: yt.direct });
+      if (!yt.direct) [['1080', '1080p (Full HD)'], ['720', '720p (recommended)'], ['480', '480p'], ['360', '360p (slow internet)']].forEach(function (x) {
         items.push({ label: x[1], a: 'q', v: x[0], checked: q === x[0] });
       });
+      if (tv && yt.direct) items.push({ label: 'HD · YouTube player (ads hidden)', a: 'noads', v: false, checked: false });
       if (info.rates && info.rates.length > 1) {
         items.push({ head: 'Speed' });
         info.rates.forEach(function (r) { items.push({ label: r === 1 ? 'Normal' : r + '×', a: 'rate', v: r, checked: r === info.rate }); });
@@ -1025,7 +1061,16 @@ var PlayerUI = (function () {
       App.menu(S.title, items).then(function (it) {
         if (!S) return;
         if (!it) { showOsd(); return; }   // closed with Back: let the timeline hide again
-        if (it.a === 'q') { Store.setSetting('ytQuality', it.v); if (yt.frame) applyYtQuality(yt.frame); App.toast(T('Quality: {0}', T(it.label))); }
+        if (it.a === 'q') {
+          Store.setSetting('ytQuality', it.v); App.toast(T('Quality: {0}', T(it.label)));
+          if (Platform.name === 'tizen' || Platform.name === 'webos') Store.setSetting('ytNoAds', false);
+          if (yt.frame) applyYtQuality(yt.frame);
+        }
+        if (it.a === 'noads' && it.v !== yt.direct) {   // switch players, continuing from the same moment
+          Store.setSetting('ytNoAds', it.v); save(true);
+          playYouTube(S.video, curTime());
+          return;
+        }
         if (it.a === 'rate') { ytSend({ cmd: 'rate', r: it.v }); App.toast(T('Speed: {0}', T(it.label))); }
         if (it.a === 'cc') { ytSend({ cmd: 'captions', lang: it.v }); App.toast(T('Subtitles: {0}', T(it.label))); }
         if (it.a === 'sleep') sleepMenu();
@@ -1083,12 +1128,13 @@ var PlayerUI = (function () {
     });
   }
 
-  function ytTime() { return yt.t; }
-  function ytDuration() { return yt.d; }
-  function ytPaused() { return yt.state === 2; }
-  function ytToggle() { ytSend({ cmd: 'toggle' }); yt.state = yt.state === 1 ? 2 : 1; }
-  function ytSeek(ms) { yt.t = Math.max(0, ms); ytSend({ cmd: 'seek', t: yt.t / 1000 }); }
+  function ytTime() { return yt.direct ? Player.time() : yt.t; }
+  function ytDuration() { return yt.direct ? (Player.duration() || (S && S.durationHint) || 0) : yt.d; }
+  function ytPaused() { return yt.direct ? Player.paused() : yt.state === 2; }
+  function ytToggle() { if (yt.direct) { Player.toggle(); return; } ytSend({ cmd: 'toggle' }); yt.state = yt.state === 1 ? 2 : 1; }
+  function ytSeek(ms) { if (yt.direct) { Player.seek(Math.max(0, ms)); return; } yt.t = Math.max(0, ms); ytSend({ cmd: 'seek', t: yt.t / 1000 }); }
   function stopYouTube() {
+    if (yt.direct) { yt.direct = false; Player.stop(); }
     clearTimeout(yt.readyTimer);
     var holder = $('yt-holder');
     holder.innerHTML = ''; holder.style.display = 'none';
