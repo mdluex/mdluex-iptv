@@ -3,7 +3,7 @@
    - trending(): the titles popular on Netflix, Apple TV+, Prime Video… that are in the viewer's own playlist
    Answers are kept on the device (Cache) for 12 hours. Without a key (TMDB_KEY) all of it stays off. */
 var Tmdb = (function () {
-  var TMDB_KEY = '';   // the app's TMDB key: a v3 "API key", or a v4 "API read access token" (starts with eyJ)
+  var TMDB_KEY = 'eyJhbGciOiJIUzI1NiJ9.eyJhdWQiOiIyYzViMmYwZmE2N2ViNjJjNjU3NDUyY2U5ZTkyMDEwZiIsIm5iZiI6MTc5NjQxMjc1My4yOTcsInN1YiI6IjZiMTMxNTUxYWVjOWZkMDgzMThjMThhZSIsInNjb3BlcyI6WyJhcGlfcmVhZCJdLCJ2ZXJzaW9uIjoxfQ.pHLVgFG1C7SB0etzbY8Z2cC-YgbChbexOtUmr1JEWG0';   // read-only   // the app's TMDB key: a v3 "API key", or a v4 "API read access token" (starts with eyJ)
   var API = 'https://api.themoviedb.org/3', IMG = 'https://image.tmdb.org/t/p/';
   var KEEP = 12 * 3600e3;
 
@@ -41,10 +41,15 @@ var Tmdb = (function () {
       .replace(/\b(19|20)\d\d\b/g, ' ')                               // the year
       .replace(JUNK, ' ')
       .replace(/\bs\d{1,2}(e\d{1,3})?\b/gi, ' ')                     // S01, S01E02
-      .replace(/[._]/g, ' ').replace(/\s+/g, ' ').trim();
+      .replace(/[._]/g, ' ').replace(/\s+/g, ' ').trim()
+      .replace(/\s+(US|UK)$/, '');                                   // The Office US -> The Office
   }
   function key(name) {
     return clean(name).toLowerCase().replace(/&/g, 'and').replace(/['’`]/g, '')
+      // Arabic written different ways: أ إ آ ا, ة ه, ى ي, Arabic digits, diacritics and tatweel
+      .replace(/[أإآ]/g, 'ا').replace(/ة/g, 'ه').replace(/ى/g, 'ي')
+      .replace(/[٠-٩]/g, function (d) { return String(d.charCodeAt(0) - 0x660); })
+      .replace(/[ً-ْـ]/g, '')
       .replace(/[^0-9a-z؀-ۿ]+/g, ' ').replace(/^(the|a|an) /, '').trim();
   }
   function yearOf(x) { var m = /\b(19|20)\d\d\b/.exec(String(x || '')); return m ? +m[0] : 0; }
@@ -65,8 +70,9 @@ var Tmdb = (function () {
       return r;
     }).then(function (r) {
       var k = key(item.name);
-      // the same name first, else TMDB's best guess
-      var best = r.filter(function (x) { return key(x.title || x.name) === k || key(x.original_title || x.original_name) === k; })[0] || r[0];
+      // the same name; else TMDB's best guess only when its year agrees (never another film's story and poster)
+      var best = r.filter(function (x) { return key(x.title || x.name) === k || key(x.original_title || x.original_name) === k; })[0];
+      if (!best && y && r[0] && Math.abs(yearOf(r[0].release_date || r[0].first_air_date) - y) <= 1) best = r[0];
       return best ? best.id : 0;
     });
   }
@@ -173,8 +179,8 @@ var Tmdb = (function () {
   var indexes = {};
   function indexOf(type, all) {
     var ix = indexes[type];
-    if (ix && ix.n === all.length) return ix;
-    ix = { n: all.length, byId: {}, byName: {} };
+    if (ix && ix.all === all && ix.n === all.length) return ix;   // the same list (a new playlist is a new list)
+    ix = { all: all, n: all.length, byId: {}, byName: {} };
     all.forEach(function (x) {
       var id = +(x.tmdb || x.tmdb_id || 0);
       if (id && !ix.byId[id]) ix.byId[id] = x;
