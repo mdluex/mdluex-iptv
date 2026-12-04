@@ -226,7 +226,11 @@ var Channel = (function () {
      videos come as HLS. TV apps may read other sites (no CORS); in a desktop browser this fails, and the app
      falls back to YouTube's player. */
   var YT_APP = { clientName: 'ANDROID', clientVersion: '20.10.38', androidSdkVersion: 30, osName: 'Android', osVersion: '11' };
+  // YouTube now and then answers without the 360p stream (seen on a Samsung TV): ask again, up to 3 times in all
   function stream(id) {
+    return streamOnce(id).catch(function () { return streamOnce(id); }).catch(function () { return streamOnce(id); });
+  }
+  function streamOnce(id) {
     return new Promise(function (resolve, reject) {
       var x = new XMLHttpRequest();
       x.open('POST', 'https://www.youtube.com/youtubei/v1/player?prettyPrint=false', true);
