@@ -22,7 +22,7 @@ var Store = (function () {
   var DEFAULT_SETTINGS = {
     pin: '0000',
     lockAdult: true,
-    hideAdult: false,
+    hideAdult: true,     // on by default (family TVs); turning it off asks for the PIN
     autoNext: true,
     clock24: true,
     liveFormat: typeof Platform !== 'undefined' ? Platform.defaultLiveFormat : 'ts',
@@ -51,7 +51,13 @@ var Store = (function () {
   function setActive(id) { set('active', id); }
 
   /* ---- settings ---- */
-  function settings() { return Object.assign({}, DEFAULT_SETTINGS, get('settings', {})); }
+  function settings() {
+    var s = Object.assign({}, DEFAULT_SETTINGS, get('settings', {}));
+    /* the 18+ filter is on unless the viewer turned it off in Settings: earlier versions saved "off" (the old
+       default) along with any other setting, which isn't a choice */
+    if (!s.adultChosen) s.hideAdult = true;
+    return s;
+  }
   function setSetting(k, v) { var s = settings(); s[k] = v; set('settings', s); return s; }
 
   /* ---- watch progress (resume) ---- */

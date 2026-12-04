@@ -28,11 +28,11 @@
   function spinner(text) { var l = loader(text || 'Loading…'); l.className += ' in-flow'; return l; }
   function empty(text) { return h('div', { class: 'empty', text: T(text) }); }
 
-  function normMovie(x) { return { id: x.stream_id, cat: x.category_id, name: x.name, icon: x.stream_icon || x.cover, ext: x.container_extension, rating: x.rating, added: Number(x.added || 0), year: x.year || x.releaseDate }; }
+  function normMovie(x) { return { id: x.stream_id, cat: x.category_id, name: x.name, icon: x.stream_icon || x.cover, ext: x.container_extension, rating: x.rating, added: Number(x.added || 0), year: x.year || x.releaseDate, tmdb: x.tmdb || x.tmdb_id }; }
   function normSeries(x) {
     var bd = Array.isArray(x.backdrop_path) ? x.backdrop_path[0] : x.backdrop_path;
     return { id: x.series_id, cat: x.category_id, name: x.name, icon: x.cover, rating: x.rating, added: Number(x.last_modified || 0), plot: x.plot, genre: x.genre, year: x.releaseDate,
-      backdrop: bd || null, trailer: ytId(x.youtube_trailer) };
+      backdrop: bd || null, trailer: ytId(x.youtube_trailer), tmdb: x.tmdb || x.tmdb_id };
   }
   function normLive(x) { return { id: x.stream_id, name: x.name, icon: x.stream_icon, num: x.num, cat: x.category_id }; }
   function short(item) { return { id: item.id, name: item.name, icon: item.icon, ext: item.ext, num: item.num }; }
@@ -110,6 +110,15 @@
   function sortRecent(list) { return list.slice().sort(function (a, b) { return b.added - a.added; }); }
 
   function openMovie(m) { App.go('movieDetail', { item: m }); }
+  /* the provider's details, with what is missing filled from TMDB (waits at most 3.5 s, then shows what it has) */
+  function withTmdb(type, item, info) {
+    if (typeof Tmdb === 'undefined' || !Tmdb.enabled()) return Promise.resolve(info);
+    var late = new Promise(function (r) { setTimeout(function () { r(info); }, 3500); });
+    return Promise.race([Tmdb.fill(type, item, info), late]);
+  }
+  /* the trailer (a YouTube video) in the player; it is not remembered in Continue Watching, and Back or its end
+     returns to the details page */
+  function watchTrailer(id, name) { PlayerUI.playYouTube({ id: id, title: T('Trailer: {0}', name), ch: name, trailer: true }, 0); }
   function openSeries(s) { App.go('seriesDetail', { item: s }); }
 
   /* Resume prompt: resolves to start position (ms), or null if cancelled. */
@@ -201,7 +210,7 @@
       c.appendChild(meta);
       if (o.plot) c.appendChild(h('div', { class: 'plot', text: o.plot, dir: 'auto' }));
       var btns = h('div', { class: 'btn-row', 'data-zone': 'hero' });
-      (o.buttons || []).forEach(function (b, i) {
+      (o.buttons || []).filter(Boolean).forEach(function (b, i) {
         var el = h('div', { class: 'btn' + (i === 0 ? ' primary' : ''), data: { key: b.key || ('btn' + i) } });
         if (b.icon) el.innerHTML = ICON[b.icon];
         el.appendChild(h('span', { text: T(b.label) }));
@@ -597,6 +606,12 @@
           } else if (cat.category_id === '_fav') p = Promise.resolve(Store.favs()[type]);
           else if (cat.category_id === '_new') p = grouped(kind).then(function (g) { return sortRecent(g.all.map(isMovie ? normMovie : normSeries)).slice(0, 150); });
           else if (cat.category_id === '_all') p = grouped(kind).then(function (g) { return g.all.map(isMovie ? normMovie : normSeries); });
+          else if (String(cat.category_id).indexOf('_trend:') === 0) {
+            // popular on a streaming service (TMDB), only what this playlist has, most popular first
+            var svc = String(cat.category_id).slice(7);
+            p = grouped(kind).then(function (g) { return Tmdb.trending(type, svc, g.all); })
+              .then(function (l) { return l.map(isMovie ? normMovie : normSeries); });
+          }
           else {
             var ready = groupedNow(kind);   // whole list already here: open the category instantly
             p = ready ? Promise.resolve(ready.by[String(cat.category_id)] || [])
@@ -606,7 +621,7 @@
           return p.then(function (items) {
             if (my !== token) return;
             grid.innerHTML = '';
-            if (!items.length) { grid.appendChild(empty('Nothing here yet.')); return; }
+            if (!items.length) { grid.appendChild(empty(String(cat.category_id).indexOf('_trend:') === 0 ? 'None of these titles are in your playlist.' : 'Nothing here yet.')); return; }
             if (cat.category_id === '_cont') { continueCards(function (x) { return items.indexOf(x) >= 0 || items.some(function (i) { return i.key === x.key; }); }).forEach(function (c) { grid.appendChild(c); }); return; }
             // back from a title: draw the list down to it so it gets the focus again
             var rk = params._restoreKey, at = -1;
@@ -618,6 +633,11 @@
           var specials = [
             { category_id: '_cont', category_name: T('Continue Watching') }, { category_id: '_fav', category_name: T('My List') },
             { category_id: '_new', category_name: T('Recently Added') }, { category_id: '_all', category_name: T(isMovie ? 'All Movies' : 'All Series') }];
+          // what is popular this week and on each streaming service (TMDB), matched to this playlist
+          if (typeof Tmdb !== 'undefined' && Tmdb.enabled()) {
+            specials.push({ category_id: '_trend:week', category_name: '🔥 ' + T('Trending this week') });
+            Tmdb.services().forEach(function (sv) { specials.push({ category_id: '_trend:' + sv.id, category_name: T('Top on {0}', sv.name) }); });
+          }
           var hasCont = Store.continueWatching().some(function (x) { return isMovie ? x.type === 'movie' : x.type === 'episode'; });
           // "Recently Added" needs the whole catalog: only open on it when that is already downloaded
           var col = catColumn(specials.concat(cats), loadCat, params.cat || (hasCont ? '_cont' : (groupedNow(kind) || !cats.length ? '_new' : orderCats(kind, cats)[0].category_id)), kind);
@@ -632,6 +652,7 @@
               if (id === '_fav') return favN;
               if (id === '_new') return Math.min(150, g.all.length);
               if (id === '_all') return g.all.length;
+              if (String(id).indexOf('_trend:') === 0) return null;   // known only once opened
               return (g.by[String(id)] || []).length;
             });
           }).catch(function () {});
@@ -903,6 +924,8 @@
           { label: T('Resume {0}', fmtTime(p.pos)), icon: 'play', onSelect: function () { playMovie(m, p.pos); } },
           { label: 'Play from start', icon: 'restart', onSelect: function () { playMovie(m, 0); } }
         ] : [{ label: Store.isWatched(p) ? 'Watch again' : 'Play', icon: 'play', onSelect: function () { playMovie(m, 0); } }];
+        var trailer = info && ytId(info.youtube_trailer || info.trailer);
+        if (trailer) buttons.push({ label: 'Watch the trailer', icon: 'movie', onSelect: function () { watchTrailer(trailer, m.name); } });
         buttons.push({ label: fav ? 'In My List' : 'My List', icon: fav ? 'check' : 'plus', onSelect: function () {
           Store.toggleFav('movie', short(m)); build(info); Focus.set(d.querySelector('[data-key="fav"]'));
         }, key: 'fav' });
@@ -928,8 +951,8 @@
         if (r && r.movie_data && r.movie_data.container_extension) m.ext = r.movie_data.container_extension;
         if (Array.isArray(info) || typeof info !== 'object') info = {};
         if (typeof info.backdrop_path === 'string') info.backdrop_path = [info.backdrop_path];
-        build(info);
-      }).catch(function () { build({ plot: '' }); });
+        return withTmdb('movie', m, info).then(build);
+      }).catch(function () { return withTmdb('movie', m, {}).then(build, function () { build({ plot: '' }); }); });
     }
   };
 
@@ -941,6 +964,13 @@
       main.appendChild(wrap);
       wrap.appendChild(spinner());
       return api.seriesInfo(s.id).then(function (data) {
+        var raw = (data && data.info) || {};
+        if (Array.isArray(raw) || typeof raw !== 'object') raw = {};
+        return withTmdb('series', { name: s.name, year: s.year, tmdb: s.tmdb }, raw).then(function (filled) {
+          if (data) data.info = filled;
+          return data;
+        });
+      }).then(function (data) {
         wrap.innerHTML = '';
         var info = (data && data.info) || {};
         var eps = (data && data.episodes) || {};
@@ -975,6 +1005,7 @@
           preview: ytId(info.youtube_trailer) ? { id: ytId(info.youtube_trailer), random: false } : null,
           buttons: [
             { label: (nxt.start ? 'Resume ' : (last ? 'Play ' : 'Play ')) + 'S' + nxt.season + ':E' + (nxt.ep.episode_num || ''), icon: 'play', onSelect: function () { play(nxt.season, nxt.ep, nxt.start); } },
+            ytId(info.youtube_trailer || info.trailer) ? { label: 'Watch the trailer', icon: 'movie', onSelect: function () { watchTrailer(ytId(info.youtube_trailer || info.trailer), item.name); } } : null,
             { label: fav ? 'In My List' : 'My List', icon: fav ? 'check' : 'plus', key: 'fav', onSelect: function () {
               var on = Store.toggleFav('series', short(item));
               var b = hero.btns.querySelector('[data-key="fav"]'); b.innerHTML = ICON[on ? 'check' : 'plus']; b.appendChild(h('span', { text: on ? 'In My List' : 'My List' }));
@@ -1621,7 +1652,7 @@
       // hiding needs no PIN; showing again does
       s.appendChild(setRow('Hide 18+ and adult content', set.hideAdult ? 'On' : 'Off', function () {
         var apply = function () {
-          Store.setSetting('hideAdult', !set.hideAdult);
+          Store.setSetting('adultChosen', true); Store.setSetting('hideAdult', !set.hideAdult);
           var a = App.api; if (a) { a._grp = {}; a._grpReady = {}; }   // lists are filtered again from now on
           App.toast(Store.settings().hideAdult ? 'Adult and 18+ categories and titles are hidden' : 'Adult and 18+ content is shown again');
           redraw();

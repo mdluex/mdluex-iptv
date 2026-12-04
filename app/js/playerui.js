@@ -968,7 +968,7 @@ var PlayerUI = (function () {
      YouTube's player itself (app/js/ytclean.js), in HD. */
   function ytDirectWanted() { return (Platform.name === 'tizen' || Platform.name === 'webos') && Store.settings().ytNoAds !== false; }
   function playYouTube(v, startMs) {
-    common({ kind: 'yt', video: v, title: v.title, sub: v.ch || 'Mdluex Industries', key: 'yt:' + v.id,
+    common({ kind: 'yt', video: v, title: v.title, sub: v.ch || 'Mdluex Industries', key: v.trailer ? null : 'yt:' + v.id,
       meta: { type: 'yt', id: v.id, title: v.title } });
     yt.t = startMs || 0; yt.d = 0; yt.state = -1; yt.adSeen = false; yt.direct = false;
     if (ytDirectWanted()) { ytDirect(v, startMs); return; }
@@ -980,7 +980,7 @@ var PlayerUI = (function () {
     $('player-spinner').classList.remove('hidden');
     buildVodOsd(); showOsd();
     if (startMs > 0) App.toast(T('Resuming from {0}', fmtTime(startMs)));
-    ytFindNeighbours(v);
+    if (!v.trailer) ytFindNeighbours(v);   // a trailer: no channel list, it just ends
     Channel.stream(v.id).then(function (st) {
       if (S !== mine) return;
       S.url = st.url; S.durationHint = st.duration || 0;
@@ -1006,7 +1006,7 @@ var PlayerUI = (function () {
     applyYtQuality(yt.frame);
     holder.appendChild(yt.frame);
     if (startMs > 0) App.toast(T('Resuming from {0}', fmtTime(startMs)));
-    ytFindNeighbours(v);
+    if (!v.trailer) ytFindNeighbours(v);   // a trailer: no channel list, it just ends
     clearTimeout(yt.readyTimer);
     yt.readyTimer = setTimeout(function () {
       if (S && S.kind === 'yt' && yt.state !== 1) onError('YouTube did not start. Check the internet connection, or open it in the YouTube app.');
