@@ -120,6 +120,19 @@ public class MainActivity extends Activity {
         web.setWebChromeClient(new WebChromeClient());
         web.setWebViewClient(new WebViewClient());
         web.addJavascriptInterface(new Bridge(), "MdxNative");
+        // YouTube without ads: inside YouTube's player frame a script removes the ads from the video's data first
+        try {
+            if (androidx.webkit.WebViewFeature.isFeatureSupported(androidx.webkit.WebViewFeature.DOCUMENT_START_SCRIPT)) {
+                java.io.InputStream in = getAssets().open("www/js/ytclean.js");
+                java.io.ByteArrayOutputStream buf = new java.io.ByteArrayOutputStream();
+                byte[] b = new byte[8192]; int n;
+                while ((n = in.read(b)) > 0) buf.write(b, 0, n);
+                in.close();
+                java.util.Set<String> origins = new java.util.HashSet<>(java.util.Arrays.asList(
+                        "https://www.youtube.com", "https://www.youtube-nocookie.com"));
+                androidx.webkit.WebViewCompat.addDocumentStartJavaScript(web, buf.toString("UTF-8"), origins);
+            }
+        } catch (Exception e) { /* older WebView: ads are hidden and muted by the player page instead */ }
         // web debugging only in debug builds (never in the published APK)
         if ((getApplicationInfo().flags & android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE) != 0) {
             WebView.setWebContentsDebuggingEnabled(true);

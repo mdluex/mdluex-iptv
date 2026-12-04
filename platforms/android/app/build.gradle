@@ -61,4 +61,6 @@ dependencies {
     def media3 = '1.8.0'
     implementation "androidx.media3:media3-exoplayer:$media3"
     implementation "androidx.media3:media3-exoplayer-hls:$media3"
+    // a script at the start of YouTube's player frame (removes the ads: www/js/ytclean.js)
+    implementation "androidx.webkit:webkit:1.12.1"
 }

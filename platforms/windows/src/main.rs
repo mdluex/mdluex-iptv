@@ -81,6 +81,8 @@ fn main() {
     let webview = WebViewBuilder::new_with_web_context(&mut ctx)
         .with_url(format!("http://127.0.0.1:{port}/index.html"))
         .with_initialization_script(&init)
+        // every frame: inside YouTube's player it removes the ads from the video's data (see app/js/ytclean.js)
+        .with_initialization_script_for_main_only(include_str!("../../../app/js/ytclean.js"), false)
         // the provider's lists are on other sites (a TV app may read them; a web page normally may not)
         .with_additional_browser_args(&browser_args())
         .with_devtools(std::env::var_os("MDLUEX_DEVTOOLS").is_some())

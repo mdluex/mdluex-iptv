@@ -417,6 +417,8 @@ html.native-video, html.native-video body, html.native-video #stage, html.native
 html.native-video #app-root { visibility: hidden; }
 #player-layer { position: absolute; top: 0; right: 0; bottom: 0; left: 0; z-index: 50; background: #000; }
 #av-player, #html5-player { position: absolute; left: 0; top: 0; width: 1920px; height: 1080px; }
+/* Samsung's player object is only for Samsung: elsewhere the browser draws it as an empty, light plugin box */
+html:not(.platform-tizen) #av-player { display: none !important; }
 /* the picture fills the player whatever its shape (the Windows app's layout takes the window's width), centred */
 #html5-player { width: 100%; height: 100%; }
 #html5-player { display: none; background: #000; object-fit: contain; }

@@ -982,11 +982,18 @@ var PlayerUI = (function () {
      and scale it to the screen. */
   var YT_SIZES = { '1080': [1920, 1080], '720': [1280, 720], '480': [854, 480], '360': [640, 360] };
   function ytQuality() { var q = Store.settings().ytQuality; return YT_SIZES[q] ? q : '720'; }
+  /* ...and fitted to the player area, centred both ways: the area is 1920x1080 on TVs, but a Windows window (or a
+     phone) can be wider or taller, which used to leave the picture in the top-left corner with a bar beside it */
   function applyYtQuality(f) {
-    var s = YT_SIZES[ytQuality()];
+    var s = YT_SIZES[ytQuality()], box = $('yt-holder');
+    var W = (box && box.offsetWidth) || 1920, H = (box && box.offsetHeight) || 1080;
+    var k = Math.min(W / s[0], H / s[1]);
     f.style.width = s[0] + 'px'; f.style.height = s[1] + 'px';
-    f.style.transform = 'scale(' + (1920 / s[0]) + ')';
+    f.style.left = Math.round((W - s[0] * k) / 2) + 'px'; f.style.top = Math.round((H - s[1] * k) / 2) + 'px';
+    f.style.transform = 'scale(' + k + ')';
   }
+  // the window changed size (Windows: resized, full screen on / off; phones: turned): fit it again
+  window.addEventListener('resize', function () { if (yt.frame) setTimeout(function () { if (yt.frame) applyYtQuality(yt.frame); }, 50); });
   var infoWaiters = [];
   function ytInfo() {
     return new Promise(function (res) {
