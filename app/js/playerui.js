@@ -192,10 +192,16 @@ var PlayerUI = (function () {
     var pos = curTime(), dur = curDur();
     if (!dur || pos < 1000) return;
     lastSave = now;
-    var data = Object.assign({ pos: pos, dur: dur, done: pos / dur > 0.92 }, S.meta);
+    var data = Object.assign({ pos: pos, dur: dur, done: pos / dur > 0.92 }, S.meta, epNext());
     Store.saveProgress(S.key, data);
   }
-  function markDone() { if (S && S.key) Store.saveProgress(S.key, Object.assign({ pos: curDur(), dur: curDur(), done: true }, S.meta)); }
+  function markDone() { if (S && S.key) Store.saveProgress(S.key, Object.assign({ pos: curDur(), dur: curDur(), done: true }, S.meta, epNext())); }
+  // an episode remembers which one follows it: Continue Watching then offers it (none after the last episode)
+  function epNext() {
+    if (!S || S.kind !== 'episode') return {};
+    var n = S.nextEp;
+    return { next: n ? { id: n.ep.id, season: n.season, epNum: n.ep.episode_num, title: n.ep.title || '' } : null };
+  }
 
   /* ---------- OSD ---------- */
   function showOsd(ms) {

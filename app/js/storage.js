@@ -78,18 +78,30 @@ var Store = (function () {
   function removeProgress(key) { var all = progressAll(); delete all[key]; set('progress_' + pid(), all); }
   function isWatched(p) { return !!(p && (p.done || (p.dur > 0 && p.pos / p.dur > 0.92))); }
   function inProgress(p) { return !!(p && !isWatched(p) && p.pos > 30000); }
+  /* Movies and videos stay while half-watched. A series stays until its last episode is watched: its latest
+     episode is shown — to resume, or, once finished, as "up next" (the player notes the next episode in `next`;
+     the last episode has none). Removing a series hides it until one of its episodes is watched again. */
   function continueWatching() {
-    var all = progressAll();
+    var all = progressAll(), hidden = get('cwhide_' + pid(), {});
     var list = Object.keys(all).map(function (k) { return Object.assign({ key: k }, all[k]); })
-      .filter(inProgress)
       .sort(function (a, b) { return b.updated - a.updated; });
-    // keep only the latest episode per series
-    var seen = {};
-    return list.filter(function (p) {
-      if (!p.seriesId) return true;
-      if (seen[p.seriesId]) return false;
-      seen[p.seriesId] = 1; return true;
-    }).slice(0, 30);
+    var seen = {}, out = [];
+    list.forEach(function (p) {
+      if (!p.seriesId) { if (inProgress(p)) out.push(p); return; }
+      if (seen[p.seriesId]) return;   // only the latest episode of each series decides
+      seen[p.seriesId] = 1;
+      if (hidden[p.seriesId] && p.updated <= hidden[p.seriesId]) return;
+      if (inProgress(p)) out.push(p);
+      else if (isWatched(p) && p.next) out.push(Object.assign({}, p, { upNext: p.next }));
+      // just started (under 30 s): that episode is the one to watch
+      else if (!isWatched(p)) out.push(Object.assign({}, p, { upNext: { id: p.id, season: p.season, epNum: p.epNum, title: p.title } }));
+    });
+    return out.slice(0, 30);
+  }
+  function hideFromContinue(key) {
+    var p = progressAll()[key];
+    if (p && p.seriesId) { var h = get('cwhide_' + pid(), {}); h[p.seriesId] = Date.now(); set('cwhide_' + pid(), h); }
+    else removeProgress(key);
   }
   function lastEpisodeOf(seriesId) {
     var all = progressAll(), best = null;
@@ -139,7 +151,7 @@ var Store = (function () {
   return {
     playlists: playlists, savePlaylist: savePlaylist, removePlaylist: removePlaylist, active: active, setActive: setActive,
     settings: settings, setSetting: setSetting,
-    progress: progress, saveProgress: saveProgress, removeProgress: removeProgress, continueWatching: continueWatching,
+    progress: progress, saveProgress: saveProgress, removeProgress: removeProgress, continueWatching: continueWatching, hideFromContinue: hideFromContinue,
     lastEpisodeOf: lastEpisodeOf, isWatched: isWatched, inProgress: inProgress, clearProgress: clearProgress,
     favs: favs, isFav: isFav, toggleFav: toggleFav,
     recentChannels: recentChannels, pushRecentChannel: pushRecentChannel, clearRecent: clearRecent,

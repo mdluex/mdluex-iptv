@@ -108,6 +108,18 @@
   }
   function progressOf(key) { var p = Store.progress(key); return Store.inProgress(p) ? p.pos / p.dur : null; }
   function sortRecent(list) { return list.slice().sort(function (a, b) { return b.added - a.added; }); }
+  /* the n newest of a provider's raw list, in one pass (a catalog can hold 50 000 titles: no full copy, no sort) */
+  function newestRaw(list, n, field) {
+    var top = [];
+    for (var i = 0; i < list.length; i++) {
+      var x = list[i], a = Number(x[field] || 0);
+      if (top.length === n && a <= top[n - 1].a) continue;
+      var j = top.length < n ? top.length : n - 1;
+      while (j > 0 && top[j - 1].a < a) { top[j] = top[j - 1]; j--; }
+      top[j] = { a: a, x: x };
+    }
+    return top.map(function (t) { return t.x; });
+  }
 
   function openMovie(m) { App.go('movieDetail', { item: m }); }
   /* the provider's details, with what is missing filled from TMDB (waits at most 3.5 s, then shows what it has) */
@@ -139,9 +151,12 @@
     if (p.type === 'movie') return PlayerUI.playMovie({ id: p.id, name: p.title, icon: p.poster, ext: p.ext }, p.pos);
     if (p.type === 'yt') return PlayerUI.playYouTube({ id: p.id, title: p.title }, p.pos);
     if (p.type === 'episode') {
-      App.toast(T('Loading {0}…', p.title));
+      // "up next": the episode after the one finished (from where it was left, if it was started)
+      var ep = p.upNext ? { id: p.upNext.id, season: p.upNext.season } : { id: p.id, season: p.season };
+      var at = p.upNext ? ((Store.inProgress(Store.progress('episode:' + ep.id)) && Store.progress('episode:' + ep.id).pos) || 0) : p.pos;
+      App.toast(T('Loading {0}…', p.seriesName || p.title));
       return App.api.seriesInfo(p.seriesId).then(function (info) {
-        PlayerUI.playEpisode({ series: { id: p.seriesId, name: p.seriesName, icon: p.poster }, info: info, season: p.season, epId: p.id }, p.pos);
+        PlayerUI.playEpisode({ series: { id: p.seriesId, name: p.seriesName, icon: p.poster }, info: info, season: ep.season, epId: ep.id }, at);
       }).catch(function (e) { App.toast(e.message); });
     }
   }
@@ -149,8 +164,9 @@
     return Store.continueWatching().filter(filter || function () { return true; }).map(function (p) {
       var img = p.type === 'yt' ? Channel.thumb(p.id) : (p.thumb || p.poster);
       return card({ kind: 'wide', key: 'cw:' + p.key, title: p.type === 'episode' ? p.seriesName : p.title,
-        sub: (p.type === 'episode' ? T('S{0}:E{1}', p.season, p.epNum) + ' · ' : '') + T('{0} left', fmtTime(p.dur - p.pos)),
-        img: img, progress: p.pos / p.dur, onSelect: function () { playEntry(p); },
+        sub: p.upNext ? T('Next: S{0}:E{1}', p.upNext.season, p.upNext.epNum || '') + (p.upNext.title ? ' · ' + p.upNext.title : '')
+          : (p.type === 'episode' ? T('S{0}:E{1}', p.season, p.epNum) + ' · ' : '') + T('{0} left', fmtTime(p.dur - p.pos)),
+        img: img, progress: p.upNext ? null : p.pos / p.dur, onSelect: function () { playEntry(p); },
         onFocus: typeof follow === 'function' ? function () { follow(function () { return heroForCw(p); }); } : null });
     });
   }
@@ -347,6 +363,10 @@
       }) : null };
   }
   function heroForCw(p) {
+    if (p.upNext) return { kicker: 'Continue watching', title: p.seriesName,
+      img: p.backdrop || p.poster, meta: [T('Next: S{0}:E{1}', p.upNext.season, p.upNext.epNum || ''), p.upNext.title || null],
+      buttons: [{ label: T('Play S{0}:E{1}', p.upNext.season, p.upNext.epNum || ''), icon: 'play', onSelect: function () { playEntry(p); } },
+        { label: 'Episodes', icon: 'series', onSelect: function () { openSeries({ id: p.seriesId, name: p.seriesName, icon: p.poster }); } }] };
     return { kicker: 'Continue watching', title: p.type === 'episode' ? p.seriesName : p.title,
       img: p.type === 'yt' ? Channel.thumb(p.id, true) : (p.backdrop || p.poster), portrait: p.type === 'movie' && !p.backdrop,
       meta: [p.type === 'episode' ? T('Season {0} · Episode {1}', p.season, p.epNum) : null, T('{0} left', fmtTime(p.dur - p.pos))],
@@ -453,8 +473,9 @@
         put('recent', row('Recently Watched Channels', rc.map(function (c) { return channelCard(c, rc); })));
         put('favmv', row('My List · Movies', favs.movie.map(function (m) { return movieCard(m, follow); })));
         put('favsr', row('My List · Series', favs.series.map(function (s) { return seriesCard(s, follow); })));
-        tasks.push(grouped('vod').then(function (g) {
-          var m = sortRecent(g.all.map(normMovie)).slice(0, 30);
+        // one catalog at a time (each can be tens of MB): both at once could exceed what a TV allows an app
+        var vodDone = grouped('vod').then(function (g) {
+          var m = newestRaw(g.all, 30, 'added').map(normMovie);
           put('newmv', row('Recently Added Movies', m.map(function (x) { return movieCard(x, follow); })));
           if (!heroSlot.firstChild && m[0]) {
             var o = heroForMovie(m[0]);
@@ -462,9 +483,10 @@
             setHero(o);
             if (o.more) o.more.then(function (extra) { var hero = heroSlot.querySelector('.hero'); if (hero && hero.opts === o) hero.update(Object.assign({}, o, extra)); });
           }
-        }).catch(function () {}));
-        tasks.push(grouped('series').then(function (g) {
-          put('newsr', row('Recently Updated Series', sortRecent(g.all.map(normSeries)).slice(0, 30).map(function (s) { return seriesCard(s, follow); })));
+        }).catch(function () {});
+        tasks.push(vodDone);
+        tasks.push(vodDone.then(function () { return grouped('series'); }).then(function (g) {
+          put('newsr', row('Recently Updated Series', newestRaw(g.all, 30, 'last_modified').map(normSeries).map(function (s) { return seriesCard(s, follow); })));
         }).catch(function () {}));
       }
       App.setHints([{ key: I18N.rtl ? '▶' : '◀', label: 'Menu' }, { key: 'OK', label: 'Open' }, colorHint('R', 'red', 'Remove from Continue Watching')]);
@@ -509,6 +531,55 @@
     real.forEach(function (x) { list.appendChild(x); });
     saveCatOrder(kind, real.map(function (x) { return String(x._cat.category_id); }));
     Focus.set(el);
+  }
+  /* Arrange categories (red button on Samsung / LG; in a category's Options menu elsewhere): move the focused
+     category, or sort them all — A to Z, Z to A, most titles first — or go back to the provider's order. */
+  function catNameKey(c) { return String(c.category_name || '').replace(/^[^0-9A-Za-z\u00C0-\u024F\u0600-\u06FF]+/, '').toLowerCase(); }
+  function sortCats(list, how) {
+    var kind = list._kind;
+    var real = Array.prototype.filter.call(list.children, function (x) { return x._cat && !special(x._cat); });
+    function byName(a, b) {
+      var x = catNameKey(a._cat), y = catNameKey(b._cat);
+      try { return x.localeCompare(y, undefined, { numeric: true, sensitivity: 'base' }); } catch (e) { return x < y ? -1 : x > y ? 1 : 0; }
+    }
+    var done = function (sorted) {
+      sorted.forEach(function (x) { list.appendChild(x); });
+      saveCatOrder(kind, sorted.map(function (x) { return String(x._cat.category_id); }));
+      App.toast('Categories sorted');
+      App.refresh();
+    };
+    if (how === 'az') return done(real.sort(byName));
+    if (how === 'za') return done(real.sort(byName).reverse());
+    if (how === 'most') {   // the number of titles in each: needs the whole catalog (it is usually already here)
+      App.toast('Counting titles…');
+      return grouped(kind).then(function (g) {
+        var n = function (x) { return (g.by[String(x._cat.category_id)] || []).length; };
+        done(real.sort(function (a, b) { return n(b) - n(a) || byName(a, b); }));
+      }).catch(function (e) { App.toast(e.message); });
+    }
+  }
+  function catArrangeItems(c) {
+    var items = [];
+    if (c && c._cat && !special(c._cat)) items.push({ head: 'This category' }, { label: 'Move with arrows', a: 'mv' }, { label: 'Move to top', a: 'top' },
+      { label: 'Move up', a: 'up' }, { label: 'Move down', a: 'down' }, { label: 'Move to bottom', a: 'bottom' });
+    items.push({ head: 'Sort all categories' }, { label: 'A to Z', a: 'az' }, { label: 'Z to A', a: 'za' }, { label: 'Most titles first', a: 'most' },
+      { label: "Provider's order", a: 'reset', checked: !loadCatOrder(c.parentNode._kind) });
+    return items;
+  }
+  function doCatArrange(c, it) {
+    if (!it) return;
+    if (it.a === 'mv') { Focus.set(c); moveCatWithArrows(c); }
+    if (/^(top|up|down|bottom)$/.test(it.a)) moveCat(c, it.a);
+    if (/^(az|za|most)$/.test(it.a)) sortCats(c.parentNode, it.a);
+    if (it.a === 'reset') { saveCatOrder(c.parentNode._kind, null); App.toast('Category order reset'); App.refresh(); }
+  }
+  // the red button: the focused category, or (focus on the titles) the one that is open
+  function arrangeCats() {
+    var c = Focus.current;
+    if (!c || !c._cat) c = document.querySelector('.cat-list .cat.active');
+    if (!c || !c.parentNode || !c.parentNode._kind) return false;
+    App.menu('Arrange categories', catArrangeItems(c)).then(function (it) { doCatArrange(c, it); });
+    return true;
   }
   /* move the focused category with ▲ ▼ until OK or Back */
   function moveCatWithArrows(el) {
@@ -592,7 +663,7 @@
         gridCol.appendChild(grid);
         self._grid = grid;
         main.appendChild(lay);
-        App.setHints([{ key: 'OK', label: 'Open' }, colorHint('Y', 'yellow', 'Add to My List')]);
+        App.setHints([{ key: 'OK', label: 'Open' }, colorHint('Y', 'yellow', 'Add to My List')].concat(Platform.colorKeys ? [{ key: 'R', cls: 'red', label: 'Arrange categories' }] : []));
         var token = 0;
         function loadCat(cat) {
           params.cat = cat.category_id;
@@ -662,6 +733,7 @@
       },
       onKey: function (e) {
         if (e.keyCode === K.YELLOW) { toggleFavFocused(); return true; }
+        if (e.keyCode === K.RED) { arrangeCats(); return true; }
         if (e.keyCode === K.INFO) { itemOptions(); return true; }
         return false;
       }
@@ -669,7 +741,7 @@
   }
   function removeContinueFocused() {
     var c = Focus.current, key = c && c.dataset.key;
-    if (key && key.indexOf('cw:') === 0) { Store.removeProgress(key.slice(3)); App.toast('Removed from Continue Watching'); App.refresh(); }
+    if (key && key.indexOf('cw:') === 0) { Store.hideFromContinue(key.slice(3)); App.toast('Removed from Continue Watching'); App.refresh(); }
   }
   /* Options for the focused card or channel: what the colored buttons do on Samsung/LG remotes.
      Opened with INFO (Fire TV ☰, Android "hold OK", Samsung/LG Info). */
@@ -682,20 +754,14 @@
       items.push({ label: on ? 'Remove from My List' : 'Add to My List', a: 'fav' });
     }
     if (key.indexOf('cw:') === 0) items.push({ label: 'Remove from Continue Watching', a: 'cw' });
-    if (key.indexOf('cat:') === 0 && c._cat && !special(c._cat) && c.parentNode && c.parentNode._kind) {
-      items.push({ label: 'Move with arrows', a: 'mv' }, { label: 'Move to top', a: 'top' }, { label: 'Move up', a: 'up' },
-        { label: 'Move down', a: 'down' }, { label: 'Move to bottom', a: 'bottom' });
-      if (loadCatOrder(c.parentNode._kind)) items.push({ label: 'Reset category order', a: 'reset' });
-    }
+    if (key.indexOf('cat:') === 0 && c._cat && c.parentNode && c.parentNode._kind) items = items.concat(catArrangeItems(c));
     if (!items.length) return;
     var title = c.querySelector('.cap') ? c.querySelector('.cap').firstChild.textContent : (c.querySelector('.name') || c.querySelector('.ph .pht') || {}).textContent;
     App.menu(title || 'Options', items).then(function (it) {
       if (!it) return;
       if (it.a === 'fav') { toggleFavFocused(); if (after) after(); }
       if (it.a === 'cw') removeContinueFocused();
-      if (it.a === 'mv') { Focus.set(c); moveCatWithArrows(c); }
-      if (/^(top|up|down|bottom)$/.test(it.a)) moveCat(c, it.a);
-      if (it.a === 'reset') { saveCatOrder(c.parentNode._kind, null); App.toast('Category order reset'); App.refresh(); }
+      if (key.indexOf('cat:') === 0) doCatArrange(c, it);
     });
   }
   function toggleFavFocused() {
@@ -731,7 +797,7 @@
       prevCol.appendChild(preview);
       self._grid = chCol;
       main.appendChild(lay);
-      App.setHints([{ key: 'OK', label: 'Watch' }, colorHint('Y', 'yellow', 'Favorite'), { key: Platform.colorKeys ? 'CH ▲▼' : '▲▼', label: 'Zap while watching' }]);
+      App.setHints([{ key: 'OK', label: 'Watch' }, colorHint('Y', 'yellow', 'Favorite')].concat(Platform.colorKeys ? [{ key: 'R', cls: 'red', label: 'Arrange categories' }] : [], [{ key: Platform.colorKeys ? 'CH ▲▼' : '▲▼', label: 'Zap while watching' }]));
       var token = 0, current = [], epgTimer;
       /* The focused channel plays inside the preview card once the focus rests on it for a moment. It is fully
          stopped before full screen, because many subscriptions allow only one stream at a time.
@@ -904,6 +970,7 @@
     },
     onKey: function (e) {
       if (e.keyCode === K.YELLOW) { toggleFavFocused(); return true; }
+      if (e.keyCode === K.RED) { arrangeCats(); return true; }
       if (e.keyCode === K.INFO) { itemOptions(); return true; }
       return false;
     }
@@ -1708,6 +1775,14 @@
       s.appendChild(setRow('Website', 'www.mdluex.com', function () {}));
       s.appendChild(setRow('Support & commercial use', 'hello@mdluex.com', function () {}));
       s.appendChild(setRow('Legal notice', T('Only a player – no content included'), legalWindow));
+      // problems the app ran into on this TV (kept by App): shown so a user can send them for support
+      var errs = []; try { errs = JSON.parse(localStorage.getItem('mdx-errors') || '[]'); } catch (e) {}
+      if (errs.length) s.appendChild(setRow('Recent problems', T('{0} noted', errs.length), function () {
+        App.menu('Recent problems', errs.map(function (x) { return { label: x, a: 'none' }; })
+          .concat([{ label: 'Clear the list', a: 'clear' }])).then(function (it) {
+          if (it && it.a === 'clear') { try { localStorage.removeItem('mdx-errors'); } catch (e) {} redraw(); }
+        });
+      }));
       App.setHints([{ key: 'OK', label: 'Change' }]);
     }
   };

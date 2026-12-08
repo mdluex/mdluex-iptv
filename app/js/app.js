@@ -620,11 +620,23 @@ var App = (function () {
       }
     }, { passive: false });
   }
+  /* errors are kept on the device (the last 5), so a problem on a TV we can't reach can be read later:
+     Settings -> About shows them */
+  function noteError(msg) {
+    try {
+      var list = JSON.parse(localStorage.getItem('mdx-errors') || '[]');
+      list.unshift(new Date().toISOString().slice(0, 19) + ' ' + String(msg).slice(0, 300));
+      localStorage.setItem('mdx-errors', JSON.stringify(list.slice(0, 5)));
+    } catch (e) {}
+  }
+  window.addEventListener('error', function (e) { noteError((e.message || 'error') + ' @ ' + String(e.filename || '').split('/').pop() + ':' + (e.lineno || '')); });
+  window.addEventListener('unhandledrejection', function (e) { var r = e.reason; noteError('promise: ' + (r && (r.stack || r.message) || r)); });
+  function safe(name, fn) { try { fn(); } catch (e) { noteError(name + ': ' + (e && (e.stack || e.message) || e)); } }
   function start() {
-    detectFlexGap();
-    fit();
+    safe('flex', detectFlexGap);
+    safe('fit', fit);
     window.addEventListener('resize', fit);
-    Platform.registerKeys();
+    safe('keys', Platform.registerKeys);
     buildSidebar();
     document.addEventListener('keydown', onKeyDown);
     // mouse / pointer support (PC preview, TV pointer remotes)

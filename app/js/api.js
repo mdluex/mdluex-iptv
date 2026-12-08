@@ -106,6 +106,23 @@ var Api = (function () {
     get_live_streams: 3 * 3600e3, get_vod_streams: 3 * 3600e3, get_series: 3 * 3600e3,
     get_vod_info: 3 * 86400e3, get_series_info: 12 * 3600e3
   };
+  /* whole catalogs (tens of MB): refreshed in the background one at a time, and not in the first half minute */
+  var bgQueue = Promise.resolve(), started = Date.now();
+  function isBig(params) { return !!params && /^get_(vod_streams|series|live_streams)$/.test(params.action) && params.category_id == null; }
+  function inBackground(job, big) {
+    var wait = Math.max(4000, big ? 30000 - (Date.now() - started) : 0);
+    var run = function () { return new Promise(function (r) { setTimeout(r, wait); }).then(job).catch(function () {}); };
+    if (!big) return run();
+    bgQueue = bgQueue.then(run);
+    return bgQueue;
+  }
+  /* saving a whole catalog to the device copies it in memory once more: one at a time, a moment later */
+  var saveQueue = Promise.resolve();
+  function keepOnDevice(key, v, big) {
+    if (!big) { Cache.setData(key, v); return; }
+    saveQueue = saveQueue.then(function () { return new Promise(function (r) { setTimeout(r, 1500); }); })
+      .then(function () { return Cache.setData(key, v); }).catch(function () {});
+  }
   Xtream.prototype.diskKey = function (params) {
     return 'x:' + (this.pl.id || '') + ':' + this.base + ':' + this.pl.username + ':' + JSON.stringify(params || {});
   };
@@ -124,9 +141,9 @@ var Api = (function () {
         self._refreshing = self._refreshing || {};
         if (Date.now() - d.t > keep && !self._refreshing[dk]) {
           self._refreshing[dk] = true;
-          setTimeout(function () {
-            self.call(params, Object.assign({}, opts, { net: true, retries: 1 })).then(function () { delete self._refreshing[dk]; }, function () { delete self._refreshing[dk]; });
-          }, 4000);
+          inBackground(function () {
+            return self.call(params, Object.assign({}, opts, { net: true, retries: 1 })).then(function () { delete self._refreshing[dk]; }, function () { delete self._refreshing[dk]; });
+          }, isBig(params));
         }
         return d.v;
       });
@@ -146,7 +163,7 @@ var Api = (function () {
     }
     return run().then(function (v) {
       if (ttl > 0) self.cache[key] = { t: Date.now(), v: v };
-      if (params && KEEP[params.action] && typeof Cache !== 'undefined') Cache.setData(self.diskKey(params), v);
+      if (params && KEEP[params.action] && typeof Cache !== 'undefined') keepOnDevice(self.diskKey(params), v, isBig(params));
       return v;
     }, function (e) {
       // the connection dropped, but this list was loaded before: keep showing it instead of an error
