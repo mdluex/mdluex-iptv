@@ -157,7 +157,7 @@
   var release = null, failed = false;
   var KINDS = [
     { test: /-android\.apk$/i, logo: 'os-android.svg', en: 'Android TV & Fire TV', ar: 'Android TV و Fire TV' },
-    { test: /^MdluexIPTV-v[\d.]+\.zip$/i, logo: 'os-samsung.svg', en: 'Samsung installer', ar: 'برنامج تثبيت سامسونج' },
+    { test: /^MdluexIPTV-v[\d.]+\.zip$/i, logo: 'os-samsung.svg', en: 'Samsung installer (Windows PC)', ar: 'برنامج تثبيت سامسونج (كمبيوتر ويندوز)' },
     { test: /^MdluexIPTV-v[\d.]+\.wgt$/i, logo: 'os-samsung.svg', en: 'Samsung app file', ar: 'ملف تطبيق سامسونج' },
     { test: /-lg-webos\.ipk$/i, logo: 'os-lg.svg', en: 'LG (webOS)', ar: 'إل جي (webOS)' },
     { test: /-lg-installer\.zip$/i, logo: 'os-lg.svg', en: 'LG installer (Windows PC)', ar: 'برنامج تثبيت إل جي (كمبيوتر ويندوز)' },
