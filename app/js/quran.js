@@ -440,6 +440,8 @@ var Quran = (function () {
             a.appendChild(document.createTextNode(' '));
           });
           ayahEls[v.n] = a;
+          // Al-Fatiha: the basmala is its verse 1 — on its own line, centred, as in the printed mushaf
+          if (info.id === 1 && v.n === 1) a.className += ' basm-line';
           chunk.appendChild(a);
           chunk.appendChild(document.createTextNode(' '));
         });

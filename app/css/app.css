@@ -680,6 +680,7 @@ html[dir=rtl] .no-flex-gap .yt-grid > * { margin: 0 0 26px 22px; }
 }
 .mflow .end b { font-family: "Cairo", sans-serif; font-weight: 700; font-size: .34em; line-height: 1; color: #111; }
 .mbasm { text-align: center; line-height: 2; font-size: .9em; }
+.ayah.basm-line { display: block; text-align: center; text-align-last: center; }
 .mbasm.g { font-size: 1em; word-spacing: .1em; }
 .mbasm.cur { background: linear-gradient(to bottom, rgba(0,0,0,0) 30%, rgba(232,150,140,.30) 30%, rgba(232,150,140,.30) 97%, rgba(0,0,0,0) 97%); }
 /* surah header: red double frame, arabesque ends, order and verse-count medallions, the name in a shaped cartouche */
