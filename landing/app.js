@@ -160,6 +160,7 @@
     { test: /^MdluexIPTV-v[\d.]+\.zip$/i, logo: 'os-samsung.svg', en: 'Samsung installer', ar: 'برنامج تثبيت سامسونج' },
     { test: /^MdluexIPTV-v[\d.]+\.wgt$/i, logo: 'os-samsung.svg', en: 'Samsung app file', ar: 'ملف تطبيق سامسونج' },
     { test: /-lg-webos\.ipk$/i, logo: 'os-lg.svg', en: 'LG (webOS)', ar: 'إل جي (webOS)' },
+    { test: /-lg-installer\.zip$/i, logo: 'os-lg.svg', en: 'LG installer (Windows PC)', ar: 'برنامج تثبيت إل جي (كمبيوتر ويندوز)' },
     { test: /^MdluexIPTV-v[\d.]+-windows\.zip$/i, logo: 'os-pc.svg', en: 'Windows PC', ar: 'كمبيوتر ويندوز' }
   ];
   function niceDate(iso) {

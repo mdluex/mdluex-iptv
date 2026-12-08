@@ -139,6 +139,19 @@
 > التي تحتفظ بتطبيقات Homebrew Channel بدون هذا المؤقّت.
 
 <details>
+<summary><b>تفضّل التثبيت من كمبيوتر ويندوز بضغطة واحدة؟ استخدم برنامج تثبيت إل جي</b></summary>
+
+1. على الشاشة، نفّذ **الخطوة 1** أعلاه (Developer Mode مع تفعيل **Dev Mode Status** و**Key Server**). اترك شاشة
+   Developer Mode مفتوحة: تعرض عنوان IP الخاص بالشاشة وكلمة مرور من 6 حروف.
+2. على كمبيوتر ويندوز 10 / 11 على نفس الشبكة، حمّل **`MdluexIPTV-vX.Y.Z-lg-installer.zip`** من
+   [آخر إصدار](https://github.com/mdluex/mdluex-iptv/releases/latest)، وفك الضغط واضغط مرتين على
+   **`Install-MdluexIPTV-LG.cmd`**.
+3. سيجد الشاشة، ويسأل عن كلمة المرور، ثم يثبّت Mdluex IPTV ويفتحه. لا تحتاج Homebrew Channel ولا أي برنامج إضافي.
+   للتحديث، شغّل برنامج التثبيت الأحدث.
+
+</details>
+
+<details>
 <summary><b>تفضّل تثبيت الملف مباشرة؟ استخدم webOS Dev Manager</b></summary>
 
 1. نفّذ *الخطوة 1*، ثم أضف الشاشة في webOS Dev Manager كما في *الخطوة 2*.

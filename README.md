@@ -138,6 +138,19 @@ called **Homebrew Channel**. You set this up once; after that, installing and up
 > apps without this timer.
 
 <details>
+<summary><b>Rather install from a Windows PC in one click? Use the LG installer</b></summary>
+
+1. On the TV, do **Step 1** above (Developer Mode with **Dev Mode Status** and **Key Server** on). Leave the Developer
+   Mode screen open: it shows the TV's IP address and a 6-letter passphrase.
+2. On a Windows 10 / 11 PC on the same network, download **`MdluexIPTV-vX.Y.Z-lg-installer.zip`** from the
+   [latest release](https://github.com/mdluex/mdluex-iptv/releases/latest), extract it and double-click
+   **`Install-MdluexIPTV-LG.cmd`**.
+3. It finds the TV, asks for the passphrase, then installs and opens Mdluex IPTV. No Homebrew Channel and no extra
+   software needed. To update, run the newer installer.
+
+</details>
+
+<details>
 <summary><b>Rather install the file directly? Use webOS Dev Manager</b></summary>
 
 1. Do *Step 1*, then add the TV in webOS Dev Manager as in *Step 2*.
