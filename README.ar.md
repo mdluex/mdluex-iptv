@@ -128,14 +128,8 @@
 2. اختر **Add device** واكتب عنوان IP الخاص بالشاشة وكلمة المرور (Passphrase). اترك باقي الإعدادات كما هي.
 3. افتح **Apps**، وابحث عن **Homebrew Channel** في القائمة واختر **Install**. سيظهر على الشاشة.
 
-**الخطوة 3 — على الشاشة: أضف قائمتنا وثبّت Mdluex IPTV**
-1. افتح **Homebrew Channel → Settings → Add repository** واكتب:
-   <div dir="ltr">
-
-   ```
-   https://mdluex.github.io/mdluex-iptv/lg/apps.json
-   ```
-   </div>
+**الخطوة 3 — على الشاشة: ثبّت Mdluex IPTV من Homebrew Channel**
+1. افتح **Homebrew Channel → Settings** وفعّل **webosbrew.org Non-free software** (تطبيق Mdluex IPTV موجود في هذه القائمة).
 2. ارجع لقائمة التطبيقات، وابحث عن **Mdluex IPTV** واختر **Install**. الإصدارات الجديدة ستظهر هناك تلقائيًا.
 
 > **وضع المطوّر يعمل لمدة محدودة فقط.** تطبيق Developer Mode يعرض الوقت المتبقي في **Remain Session** (في الشاشات

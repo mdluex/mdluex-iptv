@@ -121,10 +121,11 @@ S['lg-2'] = frame(
     t(198, 82, 'from community lists.', 9, 400, '#9aa6b8') + r(198, 132, 100, 28, '#f4f1ea', 6) + t(248, 150, 'Install', 12, 600, INK, 'middle') + focus(198, 132, 100, 28),
     kind='pc', bg='#1a1c20')
 S['lg-3'] = frame(
-    t(20, 32, 'Homebrew Channel › Settings', 13, 600, '#c9c4ba') + t(20, 62, 'Add repository', 15, 600) +
-    r(20, 74, 340, 34, '#f4f1ea', 6) + t(30, 96, 'mdluex.github.io/mdluex-iptv/lg/apps.json', 10.5, 600, INK, mono=True) + focus(20, 74, 340, 34) +
-    r(20, 120, 80, 28, '#3a3a42', 6) + t(60, 139, 'Add', 12, 600, '#f4f1ea', 'middle') +
-    t(20, 186, 'Then turn on “Extra non-free software” if asked.', 10, 400, '#9aa6b8'), bg='#1d171b')
+    t(20, 32, 'Homebrew Channel › Settings', 13, 600, '#c9c4ba') +
+    r(20, 50, 340, 32, '#2b2329', 6) + t(34, 71, 'Block system updates', 12, 500) + toggle(312, 57, False) +
+    r(20, 90, 340, 32, '#2b2329', 6) + t(34, 111, 'webosbrew.org Non-free software', 12, 500) + toggle(312, 97, True) + focus(20, 90, 340, 32) +
+    r(20, 130, 340, 32, '#2b2329', 6) + t(34, 151, 'Extra repositories', 12, 500) + t(346, 151, '›', 14, 600, '#a8a0a6', 'end') +
+    t(20, 190, 'Mdluex IPTV is in this list.', 10, 400, '#9aa6b8'), bg='#1d171b')
 S['lg-4'] = frame(
     t(20, 32, 'Homebrew Channel', 15, 600) + ''.join(r(20 + i * 88, 50, 78, 78, '#2b2329', 8) for i in range(4)) +
     mlogo(39, 62, 40) + t(59, 120, 'Mdluex IPTV', 9, 600, '#f4f1ea', 'middle') + focus(20, 50, 78, 78, 8) +

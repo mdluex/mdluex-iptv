@@ -127,11 +127,8 @@ called **Homebrew Channel**. You set this up once; after that, installing and up
 2. Choose **Add device** and type the TV's IP address and the passphrase. Leave the other settings as they are.
 3. Open **Apps**, find **Homebrew Channel** in the list and choose **Install**. It appears on the TV.
 
-**Step 3 — on the TV: add our list and install Mdluex IPTV**
-1. Open **Homebrew Channel → Settings → Add repository** and enter:
-   ```
-   https://mdluex.github.io/mdluex-iptv/lg/apps.json
-   ```
+**Step 3 — on the TV: install Mdluex IPTV from Homebrew Channel**
+1. Open **Homebrew Channel → Settings** and turn on **webosbrew.org Non-free software** (Mdluex IPTV is in that list).
 2. Go back to the app list, find **Mdluex IPTV** and choose **Install**. New versions show up there by themselves.
 
 > **Developer Mode only lasts for a limited time.** The Developer Mode app shows what's left as **Remain Session**
