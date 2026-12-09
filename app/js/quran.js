@@ -148,16 +148,19 @@ var Quran = (function () {
      built. The other pages' fonts are downloaded in the background but NOT added yet: adding a font while a long
      surah is on screen re-lays all of it (~2 s on a TV), so the reader adds them all together, once.
      Resolves to { ver: 'v2', loaded: {page: true}, rest: [pages], ready: Promise of the rest }, or { ver: null }. */
-  /* Some TV browsers break up the mushaf glyphs — each one a whole word with very many curves — into stray strokes
-     and black blobs: every LG webOS TV seen so far (including newer engines, Chrome 79+), and Samsung Tizen 5.5 and
-     earlier (Chrome 75 or older, or no Chrome at all). They get the bundled Quran font instead: the same Uthmani
-     text, drawn as ordinary letters, which they render cleanly. */
+  /* Which TVs get the bundled Quran font (the same Uthmani text, drawn as ordinary letters) instead of Quran.com's
+     mushaf lettering: every LG webOS TV (it breaks the mushaf glyphs — whole words with very many curves — into
+     stray strokes and black blobs), and Samsung TVs older than Tizen 4 (2018). Samsung's browser names its Tizen
+     version ("Tizen 6.0") but not "Chrome/" — its engine is written as "76.0.3809.146/6.0 TV Safari". */
   function oldTvEngine() {
     if (typeof Platform === 'undefined') return false;
     if (Platform.name === 'webos') return true;
     if (Platform.name !== 'tizen') return false;
-    var m = /Chrome\/(\d+)/.exec(navigator.userAgent || '');
-    return !m || Number(m[1]) < 76;
+    var ua = navigator.userAgent || '';
+    var tz = /Tizen\s+(\d+)(?:\.(\d+))?/i.exec(ua);
+    if (tz) return Number(tz[1]) < 4;
+    var eng = /(?:Chrome\/|\)\s*)(\d+)\.\d+\.\d+(?:\.\d+)?\/\d/.exec(ua) || /Chrome\/(\d+)/.exec(ua);
+    return !eng || Number(eng[1]) < 56;   // Tizen 4 has engine 56; Tizen 3 and 2.x older (or no version at all)
   }
   function mushafFonts(verses, startN) {
     if (oldTvEngine()) return Promise.resolve({ ver: null });
