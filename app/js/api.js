@@ -102,10 +102,29 @@ var Api = (function () {
   };
   /* Kept on the device (Cache) so the next start shows them at once; refreshed in the background once older than: */
   var KEEP = {
-    get_live_categories: 3 * 3600e3, get_vod_categories: 3 * 3600e3, get_series_categories: 3 * 3600e3,
-    get_live_streams: 3 * 3600e3, get_vod_streams: 3 * 3600e3, get_series: 3 * 3600e3,
-    get_vod_info: 3 * 86400e3, get_series_info: 12 * 3600e3
+    get_live_categories: 3600e3, get_vod_categories: 3600e3, get_series_categories: 3600e3,
+    get_live_streams: 3600e3, get_vod_streams: 3600e3, get_series: 3600e3,
+    get_vod_info: 3 * 86400e3, get_series_info: 15 * 60e3
   };
+  /* a short "fingerprint" of a list or a series: when a quiet refresh brings a different one (a new movie, a new
+     episode), the screens are told ("mdx-data-changed") and show it without "Update content" */
+  function sig(v) {
+    if (Array.isArray(v)) {
+      var mx = 0;
+      for (var i = 0; i < v.length; i++) { var a = +(v[i] && (v[i].added || v[i].last_modified) || 0); if (a > mx) mx = a; }
+      return v.length + ':' + mx;
+    }
+    if (v && v.episodes && typeof v.episodes === 'object') {
+      var n = 0; for (var k in v.episodes) n += (v.episodes[k] || []).length;
+      return 'e' + n;
+    }
+    return null;
+  }
+  function changed(params, before, after) {
+    var a = sig(before), b = sig(after);
+    if (a == null || b == null || a === b) return;
+    try { window.dispatchEvent(new CustomEvent('mdx-data-changed', { detail: { action: params.action, category_id: params.category_id, series_id: params.series_id } })); } catch (e) {}
+  }
   /* whole catalogs (tens of MB): refreshed in the background one at a time, and not in the first half minute */
   var bgQueue = Promise.resolve(), started = Date.now();
   function isBig(params) { return !!params && /^get_(vod_streams|series|live_streams)$/.test(params.action) && params.category_id == null; }
@@ -128,21 +147,27 @@ var Api = (function () {
   };
   Xtream.prototype.call = function (params, opts) {
     opts = opts || {};
-    var self = this, key = JSON.stringify(params || {}), ttl = opts.ttl == null ? 60 * 60 * 1000 : opts.ttl;
+    var self = this, key = JSON.stringify(params || {}), ttl = opts.ttl == null ? 30 * 60 * 1000 : opts.ttl;
     var c = this.cache[key];
-    if (c && Date.now() - c.t < ttl) return Promise.resolve(c.v);
+    // (a fresh copy asked for — opts.net — must really ask the server: the in-memory copy is the old one)
+    if (c && !opts.net && Date.now() - c.t < ttl) return Promise.resolve(c.v);
     var keep = !opts.net && params && KEEP[params.action];
     if (keep && typeof Cache !== 'undefined') {
       var dk = self.diskKey(params);
       return Cache.getData(dk).then(function (d) {
         if (!d) return self.call(params, Object.assign({}, opts, { net: true }));
+        // wanted fresh (a series page: its newest episodes): ask the server first, the saved copy if it is slow or down
+        if (opts.fresh && Date.now() - d.t > opts.fresh) {
+          return self.call(params, Object.assign({}, opts, { net: true, retries: 1, timeout: 8000 }))
+            .then(function (v) { changed(params, d.v, v); return v; }, function () { self.cache[key] = { t: Date.now(), v: d.v }; return d.v; });
+        }
         self.cache[key] = { t: Date.now(), v: d.v };
         // old: get a fresh copy quietly (shown the next time this list or page opens)
         self._refreshing = self._refreshing || {};
         if (Date.now() - d.t > keep && !self._refreshing[dk]) {
           self._refreshing[dk] = true;
           inBackground(function () {
-            return self.call(params, Object.assign({}, opts, { net: true, retries: 1 })).then(function () { delete self._refreshing[dk]; }, function () { delete self._refreshing[dk]; });
+            return self.call(params, Object.assign({}, opts, { net: true, retries: 1 })).then(function (v) { delete self._refreshing[dk]; changed(params, d.v, v); }, function () { delete self._refreshing[dk]; });
           }, isBig(params));
         }
         return d.v;
@@ -204,7 +229,7 @@ var Api = (function () {
   Xtream.prototype.vodStreams = function (cat) { return this.call({ action: 'get_vod_streams', category_id: cat }).then(arr); };
   Xtream.prototype.series = function (cat) { return this.call({ action: 'get_series', category_id: cat }).then(arr); };
   Xtream.prototype.vodInfo = function (id) { return this.call({ action: 'get_vod_info', vod_id: id }, { ttl: 30 * 60 * 1000 }); };
-  Xtream.prototype.seriesInfo = function (id) { return this.call({ action: 'get_series_info', series_id: id }, { ttl: 30 * 60 * 1000 }); };
+  Xtream.prototype.seriesInfo = function (id) { return this.call({ action: 'get_series_info', series_id: id }, { ttl: 5 * 60 * 1000, fresh: 10 * 60 * 1000 }); };
   Xtream.prototype.shortEpg = function (id) {
     return this.call({ action: 'get_short_epg', stream_id: id, limit: 4 }, { ttl: 5 * 60 * 1000, retries: 0, timeout: 8000 })
       .then(function (d) {

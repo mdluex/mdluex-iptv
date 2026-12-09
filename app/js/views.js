@@ -650,6 +650,52 @@
   }
   function groupedNow(kind) { var api = App.api; return api && api._grpReady ? api._grpReady[kind] : null; }
 
+  /* New titles from the provider (a quiet refresh found a different list or new episodes): the screens drop what
+     they hold and draw again — at once if the viewer isn't pressing keys, else the next time the screen opens. */
+  var lastKeyAt = 0, redrawWanted = false;
+  document.addEventListener('keydown', function () { lastKeyAt = Date.now(); }, true);
+  function idleAndFree() {
+    var pl = document.getElementById('player-layer'), modal = document.getElementById('modal-layer');
+    return Date.now() - lastKeyAt > 8000 && (!pl || pl.classList.contains('hidden')) && (!modal || !modal.firstChild);
+  }
+  function redrawWhenFree(views) {
+    redrawWanted = views;
+    (function tryNow() {
+      if (redrawWanted !== views) return;
+      var cur = App.view && App.view.name;
+      if (views.indexOf(cur) < 0) { redrawWanted = false; return; }   // that screen isn't open: it is fresh next time
+      if (!idleAndFree()) { setTimeout(tryNow, 4000); return; }
+      redrawWanted = false;
+      App.refresh();
+    })();
+  }
+  window.addEventListener('mdx-data-changed', function (e) {
+    var api = App.api, d = e.detail || {};
+    if (!api) return;
+    var kind = { get_vod_streams: 'vod', get_series: 'series', get_live_streams: 'live' }[d.action];
+    if (kind && d.category_id == null) {
+      if (api._grp) delete api._grp[kind];
+      if (api._grpReady) delete api._grpReady[kind];
+      redrawWhenFree(kind === 'vod' ? ['home', 'movies'] : kind === 'series' ? ['home', 'series'] : ['live']);
+    }
+    if (kind && d.category_id != null) redrawWhenFree(kind === 'vod' ? ['movies'] : kind === 'series' ? ['series'] : ['live']);
+    if (d.action === 'get_series_info') {
+      var p = App.view && App.view.params;
+      if (App.view && App.view.name === 'seriesDetail' && p && p.item && String(p.item.id) === String(d.series_id)) redrawWhenFree(['seriesDetail']);
+    }
+  });
+  /* while the app is open: the provider's lists are checked every 30 minutes (each refreshes once it is an hour
+     old, in the background, one at a time), and again when the TV brings the app back */
+  function checkForNew() {
+    var api = App.api;
+    if (!api || api.isDemo || document.hidden) return;
+    var pl = document.getElementById('player-layer');
+    if (pl && !pl.classList.contains('hidden')) return;   // not while watching
+    try { api.vodStreams().catch(function () {}); api.series().catch(function () {}); } catch (e) {}
+  }
+  setInterval(checkForNew, 30 * 60e3);
+  document.addEventListener('visibilitychange', function () { if (!document.hidden) setTimeout(checkForNew, 5000); });
+
   function makeBrowse(type) {
     var isMovie = type === 'movie', kind = isMovie ? 'vod' : 'series';
     return {

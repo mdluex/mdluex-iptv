@@ -407,7 +407,7 @@ var App = (function () {
     if (currentView && currentView.leave) currentView.leave();
     if (window.Preview) Preview.destroy();   // stop any banner preview from the previous screen
     currentView = Object.create(v);
-    currentView.params = entry.params;
+    currentView.params = entry.params; currentView.name = entry.name;   // which screen (views redraw it when new data arrives)
     entry.view = currentView;
     var main = document.getElementById('view');
     main.innerHTML = '';
