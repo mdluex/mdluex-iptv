@@ -328,12 +328,16 @@ provider before using it.
 
 <a id="license"></a>
 ## License
-**Free for personal use** — see [LICENSE](LICENSE).
+**Free to use, not free to copy** — see [LICENSE](LICENSE). The code is published so you can see how the app works
+and check that it is safe; it is **not open source**.
 
-- ✅ You may use it, install it for your family, change it for yourself, and share it **for free** (keep the
-  license and credit).
-- ❌ **Not allowed without my written permission:** selling it, charging people to use it, using it for **paid
-  IPTV subscriptions or a reseller business**, putting it in a commercial product, or publishing it on an app store.
+- ✅ You may install the official app from this page (or the stores below) and use it **for free** on your own
+  devices, read the code, and share links to this page.
+- ❌ **Not allowed without my written permission:** copying the app or any part of its code, design or graphics
+  into another project, making modified versions or apps based on it, re-uploading or re-hosting its files,
+  rebranding it, selling it, using it for **paid IPTV subscriptions or a reseller business**, or publishing it on an
+  app store.
+- Versions before 1.6.8 keep the license they were released with.
 
 The free community stores of [Apps2Samsung / TV-Store](https://github.com/Apps2Samsung/tizen-community-packages)
 and the [webOS Homebrew Channel](https://github.com/webosbrew/apps-repo) have permission to list Mdluex IPTV and

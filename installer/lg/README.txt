@@ -29,6 +29,7 @@ OpenSSH Client, then run the installer again.
 
 Mdluex IPTV is only a player: it includes no channels or videos. Use it with your own IPTV subscription.
 
-LICENSE: personal use only. Selling it or using it for paid subscriptions / an IPTV business needs
-written permission from the author first - see https://github.com/mdluex/mdluex-iptv/blob/main/LICENSE
+LICENSE: free to use on your own devices, not free to copy. Copying or reusing its code, modified versions,
+re-uploading it, selling it or using it for paid subscriptions / an IPTV business need written permission
+from the author first - see https://github.com/mdluex/mdluex-iptv/blob/main/LICENSE
 https://github.com/mdluex/mdluex-iptv  -  by Mahmoud Salah / Mdluex Industries
