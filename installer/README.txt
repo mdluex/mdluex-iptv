@@ -20,6 +20,8 @@ Works on Samsung Smart TVs from 2017 and newer (Tizen), with a Windows PC on the
 
 3) DONE
    Mdluex IPTV opens on the TV and stays in the Apps list.
+   The installer also offers a second icon, "Mdluex Quran", that opens the Quran directly
+   (Back from the Quran then closes the app). To remove it, delete "Mdluex Quran" from the TV's Apps list.
    To update: download the newer release and run the installer again (your settings are kept).
 
 Why not USB? Samsung TVs from 2017 on only install apps from the Samsung store or through

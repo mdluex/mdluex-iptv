@@ -393,10 +393,11 @@ var App = (function () {
   }
 
   /* ---------- router ---------- */
+  var quranOnly = false;   // opened from the "Mdluex Quran" icon (until the person goes to another section)
   function go(name, params, opts) {
     opts = opts || {};
     if (currentView && Focus.current && document.getElementById('view').contains(Focus.current)) currentView._lastFocus = Focus.current;
-    if (opts.reset) stack = [];
+    if (opts.reset) { stack = []; if (name !== 'quran') quranOnly = false; }
     if (!opts.replace || !stack.length) stack.push({ name: name, params: params || {} });
     else stack[stack.length - 1] = { name: name, params: params || {} };
     render(stack[stack.length - 1], opts);
@@ -441,6 +442,8 @@ var App = (function () {
       render(prev, { restoreKey: prev.params._restoreKey });
       return;
     }
+    // opened from the "Mdluex Quran" icon: Back from the Quran closes the app (it doesn't go to the home screen)
+    if (quranOnly && stack.length && stack[0].name === 'quran') { if (!Platform.exit()) go('home', {}, { reset: true }); return; }
     if (stack.length && stack[0].name !== 'home' && Store.active()) { go('home', {}, { reset: true }); return; }
     confirm(T('Exit Mdluex IPTV?'), null, T('Exit'), T('Stay')).then(function (ok) {
       if (!ok) return;
@@ -663,8 +666,28 @@ var App = (function () {
     tick(); setInterval(tick, 10000);
     setInterval(function () { if (api && !document.hidden) refreshAccount(); }, 30 * 60 * 1000);
     var pl = Store.active();
-    if (pl) { usePlaylist(pl); go('home', {}, { reset: true }); }
-    else { renderAccountChip(); go('welcome', {}, { reset: true }); }
+    if (pl) usePlaylist(pl); else renderAccountChip();
+    var page = '';
+    safe('launch', function () { page = Platform.startPage(); });
+    if (page === 'quran') openQuran();
+    else go(pl ? 'home' : 'welcome', {}, { reset: true });
+    // the "Mdluex Quran" icon pressed while the app is already open
+    safe('relaunch', function () { Platform.onRelaunch(function (p) { if (p === 'quran') openQuran(); }); });
+    safe('quran-icon', firstQuranIcon);
+  }
+  /* straight into the Quran, as a Quran app of its own: Back from it closes the app */
+  function openQuran() {
+    if (window.PlayerUI) PlayerUI.exit();   // a video that was playing stops (nothing happens if none)
+    closeSidebar();
+    go('quran', {}, { reset: true });
+    quranOnly = true;
+  }
+  /* LG: the "Mdluex Quran" icon is added the first time the app runs (Android and Windows add theirs themselves;
+     Samsung's comes from the installer). After that only the Settings switch changes it. */
+  function firstQuranIcon() {
+    if (Platform.name !== 'webos' || localStorage.getItem('mdx-quran-icon-set')) return;
+    localStorage.setItem('mdx-quran-icon-set', '1');
+    Platform.quranShortcut.set(true);
   }
 
   return {

@@ -3,22 +3,109 @@
    Text, page layout, recitations and word timings come from the free Quran.com API. */
 var Quran = (function () {
   var API = 'https://api.quran.com/api/v4';
-  /* reciters with word-by-word timings on Quran.com */
+  /* reciters with word-by-word timings on Quran.com (each word lights up). k: the name and style used to spot the
+     same recording on mp3quran.net (m = murattal, j = mujawwad, t = teacher; others have no twin there) */
   var RECITERS = [
-    { id: 7, ar: 'مشاري راشد العفاسي', en: 'Mishari Rashid Alafasy' },
-    { id: 2, ar: 'عبد الباسط عبد الصمد (مرتل)', en: 'Abdul Basit (Murattal)' },
-    { id: 1, ar: 'عبد الباسط عبد الصمد (مجود)', en: 'Abdul Basit (Mujawwad)' },
-    { id: 6, ar: 'محمود خليل الحصري', en: 'Mahmoud Khalil Al-Husary' },
-    { id: 12, ar: 'محمود خليل الحصري (المعلم)', en: 'Al-Husary (Teacher)' },
-    { id: 9, ar: 'محمد صديق المنشاوي', en: 'Muhammad Siddiq Al-Minshawi' },
-    { id: 3, ar: 'عبد الرحمن السديس', en: 'Abdur-Rahman As-Sudais' },
-    { id: 10, ar: 'سعود الشريم', en: 'Saud Ash-Shuraym' },
-    { id: 4, ar: 'أبو بكر الشاطري', en: 'Abu Bakr Al-Shatri' },
-    { id: 5, ar: 'هاني الرفاعي', en: 'Hani Ar-Rifai' },
-    { id: 97, ar: 'ياسر الدوسري', en: 'Yasser Al-Dosari' },
-    { id: 161, ar: 'خليفة الطنيجي', en: 'Khalifa Al-Tunaiji' }
+    { id: 7, ar: 'مشاري راشد العفاسي', en: 'Mishari Rashid Alafasy', k: 'مشاري راشد العفاسي|m' },
+    { id: 2, ar: 'عبد الباسط عبد الصمد (مرتل)', en: 'Abdul Basit (Murattal)', k: 'عبد الباسط عبد الصمد|m' },
+    { id: 1, ar: 'عبد الباسط عبد الصمد (مجود)', en: 'Abdul Basit (Mujawwad)', k: 'عبد الباسط عبد الصمد|j' },
+    { id: 6, ar: 'محمود خليل الحصري', en: 'Mahmoud Khalil Al-Husary', k: 'محمود خليل الحصري|m' },
+    { id: 12, ar: 'محمود خليل الحصري (المعلم)', en: 'Al-Husary (Teacher)', k: 'محمود خليل الحصري|t' },
+    { id: 9, ar: 'محمد صديق المنشاوي', en: 'Muhammad Siddiq Al-Minshawi', k: 'محمد صديق المنشاوي|m' },
+    { id: 3, ar: 'عبد الرحمن السديس', en: 'Abdur-Rahman As-Sudais', k: 'عبد الرحمن السديس|m' },
+    { id: 10, ar: 'سعود الشريم', en: 'Saud Ash-Shuraym', k: 'سعود الشريم|m' },
+    { id: 4, ar: 'أبو بكر الشاطري', en: 'Abu Bakr Al-Shatri', k: 'أبو بكر الشاطري|m' },
+    { id: 5, ar: 'هاني الرفاعي', en: 'Hani Ar-Rifai', k: 'هاني الرفاعي|m' },
+    { id: 97, ar: 'ياسر الدوسري', en: 'Yasser Al-Dosari', k: 'ياسر الدوسري|m' },
+    { id: 161, ar: 'خليفة الطنيجي', en: 'Khalifa Al-Tunaiji', k: 'خليفة الطنيجي|m' },
+    { id: 173, ar: 'مشاري راشد العفاسي (تسجيل آخر)', en: 'Mishari Alafasy (another recording)' },
+    { id: 168, ar: 'محمد صديق المنشاوي (مع الأطفال)', en: 'Al-Minshawi (with children)' }
   ];
+  /* Every other Hafs reciter on mp3quran.net (other readings are left out: the page shows the Hafs text). Whole-surah
+     recordings; most come with the time of every verse, so the verse lights up (ids "m" + their timing id), the
+     rest play without highlighting (ids "u" + recording id). A recording that is also one of Quran.com's reciters
+     above is not listed again: that reciter is used instead, with its word highlighting. Kept for a week. */
+  var MP3Q = 'https://mp3quran.net/api/v3', MORE_KEY = 'mdx-qreciters-v3', MORE_TTL = 7 * 864e5;
+  var more = null, moreAt = 0, moreLoading = null;
+  function readMore() {
+    if (!more) try { var c = JSON.parse(localStorage.getItem(MORE_KEY) || 'null'); if (c && c.list) { more = c; moreAt = c.t; } } catch (e) {}
+    return more ? more.list : [];
+  }
+  function srv(u) { return String(u || '').toLowerCase().replace(/^https?:\/\/(www\.)?/, '').replace(/\/+$/, ''); }
+  /* a reciter's name in comparable form: no vowel signs, one spelling of alef / ya / ta marbuta, no titles */
+  function nameKey(s) {
+    s = String(s || '').replace(/[ً-ٰٟـ]/g, '').replace(/[أإآٱ]/g, 'ا').replace(/ى/g, 'ي').replace(/ة/g, 'ه')
+      .replace(/\(.*?\)/g, ' ').replace(/(^|\s)(الشيخ|شيخ|القارئ)(?=\s)/g, ' ').replace(/عبد\s+/g, 'عبد').replace(/ابو\s+/g, 'ابو');
+    return s.split(/\s+/).filter(Boolean);
+  }
+  function sameName(a, b) {
+    a = nameKey(a); b = nameKey(b);
+    return !!(a.length && b.length && (a.join('') === b.join('') || (a[0] === b[0] && a[a.length - 1] === b[b.length - 1])));
+  }
+  function styleOf(moshafName) {
+    var s = String(moshafName || '');
+    return /مجود/.test(s) ? 'j' : /معلم/.test(s) ? 't' : /- *مرتل *$/.test(s) ? 'm' : '';   // other recordings (a year, a place…) stay apart
+  }
+  function loadMore() {
+    readMore();
+    if (more && Date.now() - moreAt < MORE_TTL) return Promise.resolve(more.list);
+    if (moreLoading) return moreLoading;
+    moreLoading = Promise.all([getJSON(MP3Q + '/ayat_timing/reads'), getJSON(MP3Q + '/reciters?language=eng'), getJSON(MP3Q + '/reciters?language=ar')])
+      .then(function (r) {
+        var timed = {}, enBy = {};
+        (Array.isArray(r[0]) ? r[0] : []).forEach(function (x) { if (x && x.folder_url) timed[srv(x.folder_url)] = x.id; });
+        ((r[1] && r[1].reciters) || []).forEach(function (rc) {
+          (rc.moshaf || []).forEach(function (m) { enBy[srv(m.server)] = { name: String(rc.name || '').trim(), style: (String(m.name || '').split(' - ')[1] || '').trim() }; });
+        });
+        function label(name, style) { return style && !/murattal|مرتل/i.test(style) ? name + ' (' + style + ')' : name; }
+        var list = [], dup = {}, seen = {};
+        ((r[2] && r[2].reciters) || []).forEach(function (rc) {
+          (rc.moshaf || []).forEach(function (m) {
+            if (!/حفص/.test(m.name || '') || !m.server) return;
+            var s = srv(m.server), read = timed[s], arName = String(rc.name || '').trim(), en = enBy[s] || {};
+            var id = read != null ? 'm' + read : 'u' + m.id, st = styleOf(m.name);
+            // the same recording as a Quran.com reciter: use that one (it lights up every word)
+            var twin = st && RECITERS.filter(function (w) { return w.k && w.k.split('|')[1] === st && sameName(w.k.split('|')[0], arName); })[0];
+            if (twin) { dup[id] = twin.id; return; }
+            var e = { id: id, ar: label(arName, (String(m.name || '').split(' - ')[1] || '').trim()), en: label(en.name || arName, en.style),
+              server: m.server.replace(/\/?$/, '/'), read: read != null ? read : null,
+              surahs: String(m.surah_list || '').split(',').length < 114 ? String(m.surah_list || '') : null };
+            e.same = nameKey(arName).join('') + '|' + (String(m.name || '').split(' - ').slice(1).join(' - ').replace(/\s+/g, ''));   // reciter + recording style
+            var key = e.same + '|' + (read != null ? 1 : 0);
+            if (seen[key]) return;   // listed twice by the site
+            seen[key] = 1;
+            list.push(e);
+          });
+        });
+        // a reciter with timings makes the same name without timings redundant
+        var withTimes = {};
+        list.forEach(function (e) { if (e.read != null) withTimes[e.same] = e.id; });
+        list = list.filter(function (e) {
+          var t = e.read == null && withTimes[e.same];
+          if (t) dup[e.id] = t;
+          return !t;
+        });
+        if (!list.length) throw new Error('empty');
+        list.forEach(function (e) { delete e.same; });
+        more = { t: Date.now(), list: list, dup: dup }; moreAt = more.t;
+        try { localStorage.setItem(MORE_KEY, JSON.stringify(more)); } catch (e) {}
+        return more.list;
+      }).catch(function () { return readMore(); })
+      .then(function (l) { moreLoading = null; return l; });
+    return moreLoading;
+  }
+  /* every reciter in three groups: each word lights up (Quran.com), each verse lights up, no highlighting;
+     inside a group in alphabetical order of the screen's language */
+  function allReciters() {
+    return loadMore().then(function (l) {
+      var key = I18N.rtl ? 'ar' : 'en';
+      function by(a, b) { return a[key].localeCompare(b[key], key); }
+      return { words: RECITERS, verses: l.filter(function (r) { return r.read != null; }).sort(by), none: l.filter(function (r) { return r.read == null; }).sort(by) };
+    });
+  }
+  function hasSurah(r, ch) { return !r.surahs || (',' + r.surahs + ',').indexOf(',' + ch + ',') >= 0; }
   var BASMALA = 'بِسْمِ ٱللَّهِ ٱلرَّحْمَٰنِ ٱلرَّحِيمِ';
+  var BASMALA_HAFS = 'بِسۡمِ ٱللَّهِ ٱلرَّحۡمَٰنِ ٱلرَّحِيمِ';   // the same in the QPC Hafs spelling (for the "Mushaf Hafs" font)
   var AR_DIGITS = '٠١٢٣٤٥٦٧٨٩';
   function arNum(n) { return String(n).replace(/\d/g, function (d) { return AR_DIGITS[+d]; }); }
 
@@ -36,7 +123,12 @@ var Quran = (function () {
   var DEFAULT_SYNC = typeof Platform !== 'undefined' && Platform.name !== 'browser' && Platform.name !== 'pc' ? 300 : 100;
   function prefs() { return Object.assign({ reciter: 7, qsize: 64, autoNext: true, repeat: false, last: null, syncMs: DEFAULT_SYNC }, Store.settings().quran || {}); }
   function setPref(k, v) { var p = prefs(); p[k] = v; Store.setSetting('quran', p); return p; }
-  function reciter(id) { id = id || prefs().reciter; return RECITERS.filter(function (r) { return r.id === id; })[0] || RECITERS[0]; }
+  function reciter(id) {
+    id = id || prefs().reciter;
+    var list = readMore();
+    if (more && more.dup && more.dup[id] != null) id = more.dup[id];   // the same recording with word highlighting
+    return RECITERS.concat(list).filter(function (r) { return r.id === id; })[0] || RECITERS[0];
+  }
   function reciterName(r) { return I18N.rtl ? r.ar : r.en; }
 
   /* ---------- data ---------- */
@@ -83,25 +175,46 @@ var Quran = (function () {
     words.push({ p: pos + 1, g: glyphs[glyphs.length - 1], gp: page, end: true, t: arNum(n) });
     return { n: n, page: page, juz: juzOf(ch, n), words: words };
   }
+  /* Without the page fonts (older TVs) the words are written in the "Mushaf Hafs" font, which needs the text in its own
+     QPC Hafs spelling: same words, the mushaf's own sukun and tanween shapes, pause marks joined to their word. */
+  function hafsText() { return oldTvEngine(); }
   function exactVerse(ch, n) {
-    return getJSON(API + '/verses/by_key/' + ch + ':' + n + '?words=true&word_fields=text_uthmani,code_v2,v2_page').then(function (d) {
+    var hafs = hafsText();
+    return getJSON(API + '/verses/by_key/' + ch + ':' + n + '?words=true&word_fields=text_uthmani,text_qpc_hafs,code_v2,v2_page').then(function (d) {
       var v = d.verse;
       return { n: n, page: v.words[0].v2_page, juz: juzOf(ch, n),
-        words: v.words.map(function (w) { return { p: w.position, t: w.char_type_name === 'end' ? arNum(n) : w.text_uthmani, g: w.code_v2, gp: w.v2_page, end: w.char_type_name === 'end' }; }) };
+        words: v.words.map(function (w) {
+          var t = (hafs && w.text_qpc_hafs) || w.text_uthmani;
+          return { p: w.position, t: w.char_type_name === 'end' ? arNum(n) : t, g: w.code_v2, gp: w.v2_page, end: w.char_type_name === 'end' };
+        }) };
     });
+  }
+  /* the QPC Hafs words onto the verse built from the Uthmani text; false when they don't line up one to one (3 verses
+     where the two spellings join or split a word differently: those use exactVerse) */
+  function putHafs(v, tokens) {
+    tokens = tokens.filter(function (t) { return t !== '۞' && !/^[٠-٩]+$/.test(t); });   // ۞ stays as it is; the verse number is the end mark
+    var ws = v.words.filter(function (w) { return !w.end; });
+    if (tokens.length !== ws.length) return false;
+    ws.forEach(function (w, i) { w.t = (w.t.indexOf('۞ ') === 0 ? '۞ ' : '') + tokens[i]; });
+    return true;
   }
   var textCache = {};
   function verses(ch) {
     if (textCache[ch]) return textCache[ch];
+    var hafs = hafsText();
     textCache[ch] = Promise.all([
       getJSON(API + '/quran/verses/code_v2?chapter_number=' + ch),
-      getJSON(API + '/quran/verses/uthmani?chapter_number=' + ch)
+      getJSON(API + '/quran/verses/uthmani?chapter_number=' + ch),
+      hafs ? getJSON(API + '/quran/verses/qpc_hafs?chapter_number=' + ch).then(null, function () { return null; }) : null
     ]).then(function (r) {
-      var text = {};
+      var text = {}, qpc = {};
       r[1].verses.forEach(function (v) { text[v.verse_key] = String(v.text_uthmani || '').trim().split(/\s+/).filter(Boolean); });
+      if (r[2]) r[2].verses.forEach(function (v) { qpc[v.verse_key] = String(v.text_qpc_hafs || '').trim().split(/\s+/).filter(Boolean); });
       return Promise.all(r[0].verses.map(function (v) {
         var n = +String(v.verse_key).split(':')[1];
-        return buildVerse(ch, n, v.v2_page, String(v.code_v2 || '').trim().split(/\s+/), text[v.verse_key] || []) || exactVerse(ch, n);
+        var built = buildVerse(ch, n, v.v2_page, String(v.code_v2 || '').trim().split(/\s+/), text[v.verse_key] || []);
+        if (built && r[2] && !putHafs(built, qpc[v.verse_key] || [])) built = null;
+        return built || exactVerse(ch, n);
       }));
     }).catch(function (e) { delete textCache[ch]; throw e; });
     return textCache[ch];
@@ -203,6 +316,21 @@ var Quran = (function () {
   function recitation(rid, ch) {
     var k = rid + ':' + ch;
     if (audioCache[k]) return audioCache[k];
+    var r = reciter(rid);
+    if (r.server) {
+      if (!hasSurah(r, ch)) return Promise.reject(new Error(T('{0} has not recorded this surah.', reciterName(r))));
+      // no verse timings for this recording: it plays without highlighting
+      var times = r.read != null ? getJSON(MP3Q + '/ayat_timing?surah=' + ch + '&read=' + r.read).then(null, function () { return []; }) : Promise.resolve([]);
+      audioCache[k] = times.then(function (list) {
+        return {
+          url: r.server + ('00' + ch).slice(-3) + '.mp3',
+          // verse 0 is the opening (isti'adha / basmala) before verse 1
+          verses: (Array.isArray(list) ? list : []).filter(function (t) { return t.ayah > 0; })
+            .map(function (t) { return { n: +t.ayah, from: +t.start_time, to: +t.end_time, words: [] }; })
+        };
+      });
+      return audioCache[k];
+    }
     audioCache[k] = getJSON(API + '/chapter_recitations/' + rid + '/' + ch + '?segments=true').then(function (d) {
       var a = d.audio_file;
       return {
@@ -278,7 +406,7 @@ var Quran = (function () {
   function paused() { return !audio || audio.paused; }
   function duration() { return audio && isFinite(audio.duration) ? audio.duration * 1000 : 0; }
 
-  return { RECITERS: RECITERS, BASMALA: BASMALA, arNum: arNum, prefs: prefs, setPref: setPref, reciter: reciter, reciterName: reciterName,
+  return { RECITERS: RECITERS, allReciters: allReciters, hafsText: hafsText, BASMALA_HAFS: BASMALA_HAFS, BASMALA: BASMALA, arNum: arNum, prefs: prefs, setPref: setPref, reciter: reciter, reciterName: reciterName,
     chapters: chapters, verses: verses, mushafFonts: mushafFonts, pageFont: pageFont, fontFace: fontFace, addFont: addFont, decorations: decorations, recitation: recitation, play: play, stop: stop, toggle: toggle, seek: seek,
     paused: paused, duration: duration };
 })();
@@ -350,9 +478,15 @@ var Quran = (function () {
   };
 
   function pickReciter() {
-    var cur = Quran.prefs().reciter;
-    return App.menu('Reciter', Quran.RECITERS.map(function (r) { return { label: Quran.reciterName(r), id: r.id, checked: r.id === cur }; }))
-      .then(function (it) { if (it) Quran.setPref('reciter', it.id); return it; });
+    var cur;
+    function items(list) { return list.map(function (r) { return { label: Quran.reciterName(r), id: r.id, checked: r.id === cur }; }); }
+    return Quran.allReciters().then(function (all) {
+      cur = Quran.reciter().id;   // (a reciter listed twice before is now its word-by-word twin)
+      var list = [{ head: 'Each word lights up' }].concat(items(all.words));
+      if (all.verses.length) list = list.concat([{ head: 'Each verse lights up' }], items(all.verses));
+      if (all.none.length) list = list.concat([{ head: 'No highlighting' }], items(all.none));
+      return App.menu(T('Reciter ({0})', all.words.length + all.verses.length + all.none.length), list, { cls: 'reciter-menu' });
+    }).then(function (it) { if (it) Quran.setPref('reciter', it.id); return it; });
   }
 
   /* ---------- the reader: the whole surah as large, justified text filling the screen ---------- */
@@ -405,6 +539,8 @@ var Quran = (function () {
       return Promise.all([Quran.chapters(), Quran.verses(ch).then(function (vs) { return Quran.mushafFonts(vs, params.ayah).then(function (f) { return [vs, f]; }); }), Quran.decorations()]).then(function (r) {
         var info = r[0][ch - 1], verses = r[1][0], fonts = r[1][1], fontVer = fonts.ver, pending = {};
         root.classList.toggle('qpc', !!fontVer);
+        var hafs = !fontVer && Quran.hafsText();   // older TVs: the "Mushaf Hafs" text font
+        root.classList.toggle('hafs', hafs);
         scroller.innerHTML = '';
         topSura.textContent = 'سورة ' + info.ar;
         scroller.style.fontSize = prefs.qsize + 'px';
@@ -413,7 +549,7 @@ var Quran = (function () {
         scroller.appendChild(suraFrame(info));
         var basmala = null;
         if (info.basmala) basmala = fontVer ? h('div', { class: 'mbasm g', text: '\uFC41 \uFC42 \uFC43 \uFC44', style: { fontFamily: 'qpcv2p1' } })
-          : h('div', { class: 'mbasm', text: Quran.BASMALA });
+          : h('div', { class: 'mbasm', text: hafs ? Quran.BASMALA_HAFS : Quran.BASMALA });
         var text = h('div', { class: 'mflow', dir: 'rtl', lang: 'ar' });
         var ayahEls = {}, wordEls = {}, pageOf = {}, chunks = [], chunk = null;
         verses.forEach(function (v, vi) {
@@ -429,7 +565,9 @@ var Quran = (function () {
               // the verse number never starts a line on its own: it stays joined to the verse's last word
               if (a.lastChild && a.lastChild.nodeType === 3) a.lastChild.nodeValue = ' ';
               // the mushaf font has its own verse-end ornament; otherwise our rosette with the number
+              // older TVs: the "Mushaf Hafs" font draws the verse rosette around the number itself
               var ee = glyph ? h('span', { class: 'end g', text: w.g, style: { fontFamily: 'qpc' + fontVer + 'p' + w.gp } })
+                : hafs ? h('span', { class: 'end h', text: w.t })
                 : h('span', { class: 'end' }, [h('b', { text: w.t })]);
               if (later) (pending[w.gp] = pending[w.gp] || []).push({ el: ee, w: w });
               a.appendChild(ee);

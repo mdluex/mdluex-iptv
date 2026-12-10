@@ -337,7 +337,7 @@ and check that it is safe; it is **not open source**.
   into another project, making modified versions or apps based on it, re-uploading or re-hosting its files,
   rebranding it, selling it, using it for **paid IPTV subscriptions or a reseller business**, or publishing it on an
   app store.
-- Versions before 1.6.8 keep the license they were released with.
+- This license covers **every version**, earlier releases included, from 11 December 2026.
 
 The free community stores of [Apps2Samsung / TV-Store](https://github.com/Apps2Samsung/tizen-community-packages)
 and the [webOS Homebrew Channel](https://github.com/webosbrew/apps-repo) have permission to list Mdluex IPTV and

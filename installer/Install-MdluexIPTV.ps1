@@ -279,8 +279,28 @@ if ($res -notmatch 'install completed') {
   }
   Fail 'The TV refused the install (see the message above).'
 }
-& $sdb -s "${tvIp}:26101" shell 0 was_execute $appId | Out-Null
 Remove-Item $work -Recurse -Force -ErrorAction SilentlyContinue
+
+# "Mdluex Quran": an extra icon in the TV's apps list that opens Mdluex IPTV straight into the Quran (Back from the
+# Quran then closes the app). Samsung gives every app one icon, so it is a tiny app of its own (folder quran-app).
+$quranSrc = Join-Path $here 'quran-app'
+if ((Test-Path (Join-Path $quranSrc 'config.xml')) -and (Ask 'Also add a "Mdluex Quran" icon to the TV''s apps list (it opens the Quran directly)?')) {
+  $qWork = Join-Path $env:TEMP ('mdluex-quran-' + [guid]::NewGuid().ToString('N').Substring(0, 8))
+  Copy-Item $quranSrc $qWork -Recurse
+  & $tizen build-web -- "$qWork" | Out-Null
+  & $tizen package -t wgt -s $CertProfile -- (Join-Path $qWork '.buildResult') | Out-Null
+  $qWgt = Get-ChildItem (Join-Path $qWork '.buildResult') -Filter *.wgt | Select-Object -First 1
+  $qRes = ''
+  if ($qWgt) {
+    $qRemote = '/home/owner/share/tmp/sdk_tools/tmp/mdluex-quran.wgt'
+    & $sdb -s "${tvIp}:26101" push $qWgt.FullName $qRemote | Out-Null
+    $qRes = (& $sdb -s "${tvIp}:26101" shell 0 vd_appinstall 'MdlxQuran1' $qRemote) -join "`n"
+  }
+  if ($qRes -match 'install completed') { Say 'The "Mdluex Quran" icon is in the TV''s apps list.' Green }
+  else { Say 'The "Mdluex Quran" icon could not be added (Mdluex IPTV itself is installed and works).' Yellow }
+  Remove-Item $qWork -Recurse -Force -ErrorAction SilentlyContinue
+}
+& $sdb -s "${tvIp}:26101" shell 0 was_execute $appId | Out-Null
 
 Write-Host ''
 Say '==============================================' Green

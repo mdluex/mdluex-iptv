@@ -51,9 +51,14 @@ copy or reuse it.
    If you break any part of this license, your right to use the Software ends at once, and you must delete every
    copy of the Software and anything you made from it.
 
-7. EARLIER VERSIONS
-   This license applies from version 1.6.8 (11 December 2026). Copies of earlier versions that you already
-   received stay under the license they came with; it does not cover any later version.
+7. ALL VERSIONS, EARLIER ONES TOO
+   From 11 December 2026 this license replaces every earlier license of the Software and applies to ALL of its
+   versions, including every earlier release, tag and commit in this repository and every copy downloaded from
+   it. Any download, use, copy, change or sharing of any version from that date on is under this license only.
+   Earlier license texts that still appear in old releases, tags or commits no longer grant anything new.
+   Permission that an earlier license gave for copies made before 11 December 2026 is withdrawn as far as the
+   law allows; where the law does not allow that, it covers only those existing copies and never any new
+   copying, sharing, change or reuse.
 
 8. THIRD-PARTY PARTS
    Some files in the Software belong to others and keep their own licenses, which this license does not change:

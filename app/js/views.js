@@ -1803,6 +1803,23 @@
           redraw();
         });
       }));
+      // a "Mdluex Quran" icon next to the app's own, that opens straight into the Quran
+      var qs = Platform.quranShortcut;
+      if (qs.supported) {
+        var qOn = qs.get();
+        s.appendChild(setRow(Platform.name === 'pc' ? 'Mdluex Quran shortcut (desktop and Start)' : 'Mdluex Quran icon in the apps list', qOn ? 'On' : 'Off', function () {
+          qs.set(!qOn, function (ok) {
+            if (!ok) App.toast('This TV did not allow the Quran icon');
+            else App.toast(!qOn ? 'The Mdluex Quran icon opens the Quran directly' : 'The Mdluex Quran icon is removed');
+            redraw();
+          });
+        }, qOn ? 'on' : ''));
+      } else if (Platform.name === 'tizen') {
+        // Samsung lets an app have one icon only: the Quran icon is a small app of its own, added by the installer
+        s.appendChild(setRow('Mdluex Quran icon in the apps list', 'Added by the installer', function () {
+          App.toast('On Samsung TVs the Quran icon is a small separate app, added by the Windows installer. To remove it, delete "Mdluex Quran" from the TV\'s apps list.');
+        }));
+      }
       s.appendChild(setRow('Clear watch history', '', function () {
         App.confirm('Clear watch history?', 'Continue Watching and resume points will be removed for this playlist.', 'Clear').then(function (ok) { if (ok) { Store.clearProgress(); App.toast('History cleared'); } });
       }));

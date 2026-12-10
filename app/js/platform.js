@@ -20,7 +20,7 @@ var Platform = (function () {
   /* phones (not tablets) get a bigger layout: the screen is small and held close (see App fit) */
   var phone = touch && (Math.min(window.screen.width, window.screen.height) < 600 || /[?&]phone=1/.test(location.search));
 
-  var awake = false, ssHooked = false;
+  var awake = false, ssHooked = false, relaunchCb = null;
   /* LG webOS system services (luna://...) without LG's helper library */
   function luna(uri, params, cb) {
     try {
@@ -33,7 +33,7 @@ var Platform = (function () {
 
   return {
     name: name,
-    version: '1.6.8',
+    version: '1.6.9',
     device: device,
     fireTV: device === 'firetv',
     colorKeys: colorKeys,
@@ -128,8 +128,82 @@ var Platform = (function () {
     },
 
     /* Live TV default: webOS plays HLS most reliably; Samsung and Android (ExoPlayer) handle MPEG-TS */
-    defaultLiveFormat: name === 'webos' ? 'm3u8' : 'ts'
+    defaultLiveFormat: name === 'webos' ? 'm3u8' : 'ts',
+
+    /* Which screen the app was opened for: 'quran' from the "Mdluex Quran" icon, otherwise ''. */
+    startPage: function () { return pageFrom(launchInfo()); },
+    /* The "Mdluex Quran" icon was used while the app was already open: cb('quran') */
+    onRelaunch: function (cb) {
+      if (name === 'webos') document.addEventListener('webOSRelaunch', function (e) { cb(pageFrom((e && e.detail) || launchInfo())); });
+      else if (name === 'tizen') window.addEventListener('appcontrol', function () { cb(pageFrom(launchInfo())); });
+      else if (name === 'android') relaunchCb = cb;   // MainActivity calls Platform.relaunched('quran')
+    },
+    relaunched: function (page) { if (relaunchCb) relaunchCb(page || ''); },
+
+    /* The "Mdluex Quran" icon in the TV's / PC's app list, switched on and off in Settings.
+       Android: a second launcher entry; Windows: desktop and Start menu shortcuts; LG: a launch point.
+       Samsung can't add icons from inside an app: there it is a small companion app the installer adds. */
+    quranShortcut: {
+      supported: name === 'android' || name === 'pc' || name === 'webos',
+      get: function () {
+        try {
+          if (name === 'android') return !!MdxNative.quranShortcut();
+          if (name === 'pc') return !!MdxPC.quranShortcut;
+          if (name === 'webos') return !!localStorage.getItem('mdx-quran-lp');
+        } catch (e) {}
+        return false;
+      },
+      /* cb(ok): false when the TV refused */
+      set: function (on, cb) {
+        cb = cb || function () {};
+        try {
+          if (name === 'android') { MdxNative.setQuranShortcut(!!on); cb(true); return; }
+          if (name === 'pc') { MdxPC.quranShortcut = !!on; MdxPC.send(on ? 'quran-shortcut:on' : 'quran-shortcut:off'); cb(true); return; }
+          if (name === 'webos') {
+            var lp = localStorage.getItem('mdx-quran-lp');
+            if (!on) {
+              if (!lp) { cb(true); return; }
+              luna('luna://com.webos.applicationManager/removeLaunchPoint', { launchPointId: lp }, function (r) {
+                if (r && r.returnValue !== false) localStorage.removeItem('mdx-quran-lp');
+                cb(!!(r && r.returnValue !== false));
+              });
+              return;
+            }
+            if (lp) { cb(true); return; }
+            var dir = decodeURIComponent(location.pathname).replace(/[^\/]*$/, '');   // the app's folder on the TV
+            luna('luna://com.webos.applicationManager/addLaunchPoint', {
+              id: 'com.mdluex.iptv', title: 'Mdluex Quran', icon: dir + 'quran-icon-80.png', largeIcon: dir + 'quran-icon-130.png',
+              bgImage: dir + 'webos-bg.png', iconColor: '#222222', params: { page: 'quran' }
+            }, function (r) {
+              if (r && r.returnValue !== false && r.launchPointId) { localStorage.setItem('mdx-quran-lp', r.launchPointId); cb(true); }
+              else cb(false);
+            });
+            return;
+          }
+        } catch (e) {}
+        cb(false);
+      }
+    }
   };
+  /* what the app was launched with (a shortcut or another app asks for a screen) */
+  function launchInfo() {
+    try {
+      if (name === 'android' && MdxNative.startPage) return { page: String(MdxNative.startPage() || '') };
+      if (name === 'pc') return { page: MdxPC.startPage || '' };
+      if (name === 'webos') {
+        var s = (window.webOSSystem && webOSSystem.launchParams) || (window.PalmSystem && PalmSystem.launchParams) || '';
+        return typeof s === 'string' ? (s ? JSON.parse(s) : {}) : s;
+      }
+      if (name === 'tizen') {
+        var rc = tizen.application.getCurrentApplication().getRequestedAppControl(), out = {};
+        ((rc && rc.appControl && rc.appControl.data) || []).forEach(function (d) { out[d.key] = d.value && d.value[0]; });
+        return out;
+      }
+      if (name === 'browser') { var m = /[?&]page=(\w+)/.exec(location.search); return { page: m ? m[1] : '' }; }
+    } catch (e) {}
+    return {};
+  }
+  function pageFrom(p) { return p && p.page === 'quran' ? 'quran' : ''; }
 })();
 /* Windows app: it starts in full screen; Esc leaves full screen (then Esc goes back as usual), F11 or Alt+Enter
    switches it */

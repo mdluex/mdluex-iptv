@@ -636,6 +636,16 @@ html[dir=rtl] .no-flex-gap .yt-grid > * { margin: 0 0 26px 22px; }
   font-family: "Mushaf Bold"; font-style: normal; font-weight: 400; font-display: block;
   src: url(../fonts/scheherazade-regular.woff2) format("woff2");   /* Scheherazade New (SIL, OFL) */
 }
+/* TVs that can't use the page fonts: the King Fahd Complex's Madani-mushaf calligraphy as a normal text font, with
+   the matching QPC Hafs text; it draws the verse-number rosettes itself (KFGQPC licence: fonts/KFGQPC-LICENSE.txt) */
+@font-face {
+  font-family: "Mushaf Hafs"; font-style: normal; font-weight: 400; font-display: block;
+  src: url(../fonts/UthmanicHafs_V22.woff2) format("woff2");
+}
+.mushaf.hafs .mscroll { font-family: "Mushaf Hafs", "Mushaf Bold", "Amiri Quran", serif; }
+.mushaf.hafs .mflow, .mushaf.hafs .mhl { font-size: 1.1em; }   /* it draws smaller than Scheherazade at the same size; the lit-word layer (.mhl) must match the text exactly */
+.mushaf.hafs .mbasm { font-size: 1em; }
+.mushaf.hafs .mflow .end.h { display: inline; width: auto; height: auto; background: none; margin: 0 .05em; top: 0; vertical-align: baseline; color: #b3241c; }   /* the font's own rosette, in the Quran red */
 .mpaper {
   position: absolute; top: 12px; right: 12px; bottom: 12px; left: 12px; color: #111; background: #fffaf0;
   /* the border: corner pieces + strapwork stars, fitted a whole number of times on every side */

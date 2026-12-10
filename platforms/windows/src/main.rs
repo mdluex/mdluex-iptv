@@ -44,6 +44,61 @@ fn browser_args() -> String {
     a
 }
 
+/* ---------------------------------------------------------------- "Mdluex Quran" shortcuts
+   A shortcut on the desktop and in the Start menu that starts this .exe with --quran (straight into the Quran;
+   Back from it closes the app). Made the first time the app runs; the Settings switch removes or remakes them. */
+const QURAN_LNK: &str = "Mdluex Quran.lnk";
+
+fn known_folder(name: &str) -> Option<PathBuf> {
+    // Desktop / Programs (Start menu) of this user, as Windows reports them (they can be moved, e.g. to OneDrive)
+    let out = std::process::Command::new("powershell")
+        .args(["-NoProfile", "-NonInteractive", "-Command", &format!("[Environment]::GetFolderPath('{name}')")])
+        .creation_flags_hidden()
+        .output()
+        .ok()?;
+    let p = String::from_utf8_lossy(&out.stdout).trim().to_string();
+    if p.is_empty() { None } else { Some(PathBuf::from(p)) }
+}
+
+fn quran_links() -> Vec<PathBuf> {
+    ["Desktop", "Programs"].iter().filter_map(|f| known_folder(f)).map(|d| d.join(QURAN_LNK)).collect()
+}
+
+fn quran_shortcut_exists() -> bool { quran_links().iter().any(|p| p.exists()) }
+
+fn set_quran_shortcut(on: bool) {
+    let links = quran_links();
+    if !on {
+        for p in links { let _ = std::fs::remove_file(p); }
+        return;
+    }
+    let exe = match std::env::current_exe() { Ok(p) => p, Err(_) => return };
+    // the icon: written next to the app's data (the .exe holds it), so the shortcut always finds it
+    let ico = data_dir().join("quran.ico");
+    let _ = std::fs::write(&ico, include_bytes!("../assets/quran.ico"));
+    let q = |p: &std::path::Path| p.display().to_string().replace('\'', "''");
+    let mut script = String::from("$s = New-Object -ComObject WScript.Shell;");
+    for l in links {
+        script.push_str(&format!(
+            "$k = $s.CreateShortcut('{}'); $k.TargetPath = '{}'; $k.Arguments = '--quran'; $k.WorkingDirectory = '{}'; $k.IconLocation = '{},0'; $k.Description = 'Mdluex Quran'; $k.Save();",
+            q(&l), q(&exe), q(exe.parent().unwrap_or(std::path::Path::new("."))), q(&ico)
+        ));
+    }
+    let _ = std::process::Command::new("powershell")
+        .args(["-NoProfile", "-NonInteractive", "-Command", &script])
+        .creation_flags_hidden()
+        .status();
+}
+
+/// no console window flashes up when PowerShell runs
+trait Hidden { fn creation_flags_hidden(&mut self) -> &mut Self; }
+impl Hidden for std::process::Command {
+    fn creation_flags_hidden(&mut self) -> &mut Self {
+        use std::os::windows::process::CommandExt;
+        self.creation_flags(0x0800_0000)   // CREATE_NO_WINDOW
+    }
+}
+
 fn open_in_browser(url: &str) {
     if url.starts_with("http://") || url.starts_with("https://") {
         let _ = std::process::Command::new("rundll32").args(["url.dll,FileProtocolHandler", url]).spawn();
@@ -59,6 +114,16 @@ fn main() {
         }
     };
     let data = data_dir();
+    let quran_start = std::env::args().any(|a| a == "--quran");
+    // the first run makes the "Mdluex Quran" shortcuts (later only the Settings switch changes them)
+    let made = data.join("quran-shortcut-made");
+    if !made.exists() {
+        set_quran_shortcut(true);
+        let _ = std::fs::write(&made, b"1");
+    }
+    let quran_on = quran_shortcut_exists();
+    // the app's folder may have moved (a new version unzipped elsewhere): point the shortcuts at this copy
+    if quran_on { std::thread::spawn(|| set_quran_shortcut(true)); }
     let event_loop = EventLoopBuilder::<Ui>::with_user_event().build();
     let proxy = event_loop.create_proxy();
     let window = WindowBuilder::new()
@@ -75,8 +140,10 @@ fn main() {
     let mut ctx = WebContext::new(Some(data.join("webview")));
     // what the shared app needs to know: it runs on a PC, and where the helper is
     let init = format!(
-        "window.MdxPC = {{ port: {port}, version: '{}', send: function (m) {{ try {{ window.ipc.postMessage(String(m)); }} catch (e) {{}} }} }};",
-        env!("CARGO_PKG_VERSION")
+        "window.MdxPC = {{ port: {port}, version: '{}', startPage: '{}', quranShortcut: {}, send: function (m) {{ try {{ window.ipc.postMessage(String(m)); }} catch (e) {{}} }} }};",
+        env!("CARGO_PKG_VERSION"),
+        if quran_start { "quran" } else { "" },
+        quran_on
     );
     let webview = WebViewBuilder::new_with_web_context(&mut ctx)
         .with_url(format!("http://127.0.0.1:{port}/index.html"))
@@ -96,6 +163,9 @@ fn main() {
                 let _ = proxy.send_event(Ui::Fullscreen(Some(true)));
             } else if m == "fullscreen:off" {
                 let _ = proxy.send_event(Ui::Fullscreen(Some(false)));
+            } else if m == "quran-shortcut:on" || m == "quran-shortcut:off" {
+                let on = m.ends_with(":on");
+                std::thread::spawn(move || set_quran_shortcut(on));
             } else if let Some(u) = m.strip_prefix("open:") {
                 open_in_browser(u);
             }

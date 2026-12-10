@@ -1204,7 +1204,7 @@ dependencies = [
 
 [[package]]
 name = "mdluex-iptv-windows"
-version = "1.6.8"
+version = "1.6.9"
 dependencies = [
  "mime_guess",
  "once_cell",

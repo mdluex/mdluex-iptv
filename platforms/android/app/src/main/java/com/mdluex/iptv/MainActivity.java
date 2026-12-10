@@ -78,6 +78,8 @@ public class MainActivity extends Activity {
     @Override
     protected void onCreate(Bundle state) {
         super.onCreate(state);
+        startPage = pageOf(getIntent());
+        main.post(() -> { try { phoneShortcut(getPackageManager().getComponentEnabledSetting(quranAlias()) != PackageManager.COMPONENT_ENABLED_STATE_DISABLED); } catch (Exception e) {} });
         root = new FrameLayout(this);
         root.setBackgroundColor(Color.BLACK);
         surface = new SurfaceView(this);
@@ -536,6 +538,54 @@ public class MainActivity extends Activity {
             return "";
         }
         @JavascriptInterface public void exit() { main.post(MainActivity.this::finish); }
+        /* 'quran' when opened from the "Mdluex Quran" icon (or its phone shortcut), otherwise '' */
+        @JavascriptInterface public String startPage() { return startPage; }
+        /* the "Mdluex Quran" icon / TV tile: on or off (Settings) */
+        @JavascriptInterface public boolean quranShortcut() {
+            return getPackageManager().getComponentEnabledSetting(quranAlias()) != PackageManager.COMPONENT_ENABLED_STATE_DISABLED;
+        }
+        @JavascriptInterface public void setQuranShortcut(boolean on) {
+            getPackageManager().setComponentEnabledSetting(quranAlias(),
+                    on ? PackageManager.COMPONENT_ENABLED_STATE_ENABLED : PackageManager.COMPONENT_ENABLED_STATE_DISABLED,
+                    PackageManager.DONT_KILL_APP);
+            main.post(() -> phoneShortcut(on));
+        }
+    }
+
+    /* ------------------------------------------------------------------ "Mdluex Quran" */
+
+    private String startPage = "";
+    private android.content.ComponentName quranAlias() { return new android.content.ComponentName(this, getPackageName() + ".QuranLauncher"); }
+    /** 'quran' for an intent from the Quran icon (the alias) or the phone shortcut (extra page=quran) */
+    private static String pageOf(Intent i) {
+        if (i == null) return "";
+        if ("quran".equals(i.getStringExtra("page"))) return "quran";
+        android.content.ComponentName c = i.getComponent();
+        return c != null && c.getClassName().endsWith(".QuranLauncher") ? "quran" : "";
+    }
+    /** phones: "Quran" in the menu that opens when the app icon is held (follows the Settings switch) */
+    private void phoneShortcut(boolean on) {
+        if (Build.VERSION.SDK_INT < 25 || isTV()) return;
+        try {
+            android.content.pm.ShortcutManager sm = getSystemService(android.content.pm.ShortcutManager.class);
+            if (sm == null) return;
+            if (!on) { sm.removeAllDynamicShortcuts(); return; }
+            Intent i = new Intent(Intent.ACTION_VIEW).setClass(this, MainActivity.class).putExtra("page", "quran");
+            boolean ar = Locale.getDefault().getLanguage().equals("ar");
+            android.content.pm.ShortcutInfo s = new android.content.pm.ShortcutInfo.Builder(this, "quran")
+                    .setShortLabel(ar ? "القرآن الكريم" : "Quran")
+                    .setLongLabel(ar ? "القرآن الكريم" : "Mdluex Quran")
+                    .setIcon(android.graphics.drawable.Icon.createWithResource(this, R.mipmap.ic_quran))
+                    .setIntent(i).build();
+            sm.setDynamicShortcuts(Collections.singletonList(s));
+        } catch (Exception e) { /* launchers without shortcuts */ }
+    }
+
+    @Override protected void onNewIntent(Intent i) {
+        super.onNewIntent(i);
+        setIntent(i);
+        // the Quran icon while the app is already open: straight into the Quran
+        if ("quran".equals(pageOf(i))) { startPage = "quran"; web.evaluateJavascript("window.Platform&&Platform.relaunched('quran')", null); }
     }
 
     @Override protected void onPause() {
