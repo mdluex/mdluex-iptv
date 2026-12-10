@@ -24,9 +24,9 @@
         "rootRequired": false,
         "ipkUrl": "https://github.com/mdluex/mdluex-iptv/releases/download/v1.6.8/MdluexIPTV-v1.6.8-lg-webos.ipk",
         "ipkHash": {
-          "sha256": "51c67dc102191a451a366c5cdaeda55b4e1279e6d05d8f1f0e7a6ad5368c6162"
+          "sha256": "4b88848faa864f75105e9a062acf526f5f877dbdf2b921f70ff70d24da489a55"
         },
-        "ipkSize": 476102
+        "ipkSize": 476332
       },
       "pool": "non-free",
       "shortDescription": "Netflix-style IPTV player for your own Xtream Codes subscription, plus the Mdluex Industries YouTube channel. Contains no channels. Personal use only.",
