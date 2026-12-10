@@ -220,6 +220,14 @@ var I18N = (function () {
     if (n >= 3 && n <= 10) return n + ' أيام';
     return n + ' يومًا';
   }
+  /* "10 episodes" with the right Arabic plural */
+  function episodes(n) {
+    if (lang !== 'ar') return n + (n === 1 ? ' episode' : ' episodes');
+    if (n === 1) return 'حلقة واحدة';
+    if (n === 2) return 'حلقتان';
+    if (n >= 3 && n <= 10) return n + ' حلقات';
+    return n + ' حلقة';
+  }
   function month(i) { return (lang === 'ar' ? MONTHS_AR : MONTHS_EN)[i]; }
 
   var html = document.documentElement;
@@ -228,6 +236,6 @@ var I18N = (function () {
   html.className += ' lang-' + lang;
   try { var simSub = document.querySelector('#sim-player .sim-sub'); if (simSub) simSub.textContent = t('Demo playback'); } catch (e) {}
 
-  return { lang: lang, pref: pref, rtl: lang === 'ar', t: t, days: days, month: month };
+  return { lang: lang, pref: pref, rtl: lang === 'ar', t: t, days: days, episodes: episodes, month: month };
 })();
 var T = I18N.t;

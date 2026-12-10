@@ -166,7 +166,9 @@
       return card({ kind: 'wide', key: 'cw:' + p.key, title: p.type === 'episode' ? p.seriesName : p.title,
         sub: p.upNext ? T('Next: S{0}:E{1}', p.upNext.season, p.upNext.epNum || '') + (p.upNext.title ? ' · ' + p.upNext.title : '')
           : (p.type === 'episode' ? T('S{0}:E{1}', p.season, p.epNum) + ' · ' : '') + T('{0} left', fmtTime(p.dur - p.pos)),
-        img: img, progress: p.upNext ? null : p.pos / p.dur, onSelect: function () { playEntry(p); },
+        img: img, progress: p.upNext ? null : p.pos / p.dur,
+        // a series opens its page (with the Resume / Play next button focused), so a newly added episode is seen there first
+        onSelect: function () { if (p.type === 'episode') openSeries({ id: p.seriesId, name: p.seriesName, icon: p.poster }); else playEntry(p); },
         onFocus: typeof follow === 'function' ? function () { follow(function () { return heroForCw(p); }); } : null });
     });
   }
@@ -1095,9 +1097,10 @@
         function findNextUnwatched() {
           if (!last) return { season: seasons[0], ep: eps[seasons[0]][0], start: 0 };
           var lp = Store.progress(last.key);
-          if (Store.inProgress(lp)) {
+          // not finished (even if only just started): that episode, from where it was left
+          if (!Store.isWatched(lp)) {
             var e1 = (eps[last.season] || []).find(function (e) { return String(e.id) === String(last.id); });
-            if (e1) return { season: String(last.season), ep: e1, start: lp.pos };
+            if (e1) return { season: String(last.season), ep: e1, start: Store.inProgress(lp) ? lp.pos : 0 };
           }
           var flat = [];
           seasons.forEach(function (se) { (eps[se] || []).forEach(function (e) { flat.push({ season: se, ep: e }); }); });
@@ -1169,7 +1172,8 @@
           });
         }
         seasons.forEach(function (se) {
-          var t = h('div', { class: 'season-tab', text: T('Season {0}', se), data: { season: String(se), key: 'season:' + se } });
+          var t = h('div', { class: 'season-tab', data: { season: String(se), key: 'season:' + se } },
+            [h('span', { text: T('Season {0}', se) }), h('small', { class: 'ep-count', text: I18N.episodes((eps[se] || []).length) })]);
           Focus.make(t, function () { var f = list.querySelector('.focusable'); if (f) Focus.set(f); }, function () { if (curSeason !== String(se)) showSeason(se); });
           tabs.appendChild(t);
         });

@@ -300,6 +300,7 @@ html.platform-pc .osd-top { padding-left: 120px; }
 .detail .facts b { color: #d8d8e0; font-weight: 600; }
 .seasons { display: flex; gap: 14px; margin: 0 60px 20px; }
 .season-tab { height: 56px; padding: 0 26px; border-radius: 30px; display: flex; align-items: center; font-size: 23px; background: var(--panel2); color: #c9c9d3; flex: none; }
+.season-tab .ep-count { font-size: 18px; opacity: .7; margin-inline-start: 10px; }
 .season-tab.active { border: 2px solid var(--accent); color: var(--text); }
 .season-tab.focused { background: var(--text); color: #111; }
 .episodes { padding: 0 60px 80px; }
