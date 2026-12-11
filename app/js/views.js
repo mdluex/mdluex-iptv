@@ -44,9 +44,12 @@
   }
   function favHow() { return Platform.colorKeys ? 'Press the yellow button' : (Platform.fireTV ? 'Press ☰' : Platform.name === 'pc' ? 'Right-click it' : 'Hold OK'); }
 
-  /* the width a card's picture is kept at: about 1.5 times the card's own width (sharp on big screens and phones,
-     and a fraction of the memory of the provider's full-size posters) */
-  var CARD_W = { poster: 342, wide: 600, short: 330, 'logo-card': 300 };
+  /* The width a card's picture is kept at. A drawn picture holds width x height x 4 bytes, whatever the file's
+     compression, so this decides how many fit in memory. TVs draw the app at exactly 1920x1080, so there the picture
+     is the card's own size (a poster 230x345: 0.3 MB drawn, against 2.2 MB at the provider's 600x900); phones and
+     PCs have sharper screens and get 1.5 times that. */
+  var TV_SCREEN = Platform.name === 'tizen' || Platform.name === 'webos' || (Platform.name === 'android' && Platform.device !== 'mobile');
+  var CARD_W = TV_SCREEN ? { poster: 230, wide: 400, short: 220, 'logo-card': 260 } : { poster: 342, wide: 600, short: 330, 'logo-card': 300 };
   function card(o) {
     var c = h('div', { class: 'card ' + (o.kind || 'poster') + (o.progress != null ? ' has-prog' : ''), data: { key: o.key || '' } });
     var showsCaption = o.kind !== 'poster' || o.caption;

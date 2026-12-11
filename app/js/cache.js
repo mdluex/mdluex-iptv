@@ -88,6 +88,13 @@ var Cache = (function () {
      poster drawn costs width x height x 4 bytes of the TV's memory (2.2 MB at 600x900). Scrolling a long list
      with full-size posters runs the TV out of memory and the system closes the app. So a card's picture is
      shrunk once to about its shown size and that small copy is kept (key "w<width>:<address>"). */
+  /* WebP where the engine can write it (Chrome-based TVs, Android, Windows): about a third smaller than JPEG at the
+     same look, and it keeps transparency (channel logos) */
+  var webp = null;
+  function canWebp() {
+    if (webp === null) { try { webp = document.createElement('canvas').toDataURL('image/webp').indexOf('data:image/webp') === 0; } catch (e) { webp = false; } }
+    return webp;
+  }
   function shrink(b, w) {
     return new Promise(function (res) {
       var keepAlpha = /png|gif|webp/.test(b.type || '');
@@ -96,13 +103,15 @@ var Cache = (function () {
         var c = document.createElement('canvas');
         c.width = w; c.height = Math.max(1, Math.round(sh * w / sw));
         var g = c.getContext('2d');
+        g.imageSmoothingEnabled = true;
+        if ('imageSmoothingQuality' in g) g.imageSmoothingQuality = 'high';   // a sharp small poster, not a jagged one
         g.drawImage(src, 0, 0, c.width, c.height);
         done();
-        var type = keepAlpha ? 'image/png' : 'image/jpeg';
-        if (c.toBlob) c.toBlob(function (out) { res(out && out.size < b.size ? out : b); }, type, 0.86);
+        var type = canWebp() ? 'image/webp' : keepAlpha ? 'image/png' : 'image/jpeg', q = canWebp() ? 0.82 : 0.86;
+        if (c.toBlob) c.toBlob(function (out) { res(out && out.size < b.size ? out : b); }, type, q);
         else {   // older engines: through a data address
           try {
-            var d = c.toDataURL(type, 0.86), bin = atob(d.split(',')[1]), arr = new Uint8Array(bin.length);
+            var d = c.toDataURL(type, q), bin = atob(d.split(',')[1]), arr = new Uint8Array(bin.length);
             for (var i = 0; i < bin.length; i++) arr[i] = bin.charCodeAt(i);
             var out = new Blob([arr], { type: type });
             res(out.size < b.size ? out : b);
@@ -131,7 +140,7 @@ var Cache = (function () {
   /* Posters shown in this session stay ready in memory (address -> local picture), so going back to a page draws
      them at once instead of looking them up again. Up to MEM_MAX; the oldest are let go after that. */
   /* big pictures (banner backdrops, opts.big) have their own, short list: each holds a few hundred KB */
-  var MEM_MAX = 400, BIG_MAX = 12, mem = {}, memOrder = [], bigOrder = [], pending = {};
+  var MEM_MAX = 1500, BIG_MAX = 12, mem = {}, memOrder = [], bigOrder = [], pending = {};
   function remember(key, o, big) {
     var order = big ? bigOrder : memOrder;
     mem[key] = o; order.push(key);
@@ -189,11 +198,14 @@ var Cache = (function () {
   }
   function clearImages() { return tx('img', 'readwrite', function (s) { s.clear(); }).catch(function () {}); }
 
-  /* lazy(img, url, w): a card's picture is only drawn while the card is on or near the screen. It loads when the
-     card comes within about a screen of view and is let go (its memory freed) when the card is far away again, so a
-     long list scrolled from top to bottom keeps only a few screens of pictures in memory, not thousands. Engines
-     without IntersectionObserver (Samsung Tizen 3 and older) load each picture straight away, as before. */
-  var io = null, ioTried = false;
+  /* lazy(img, url, w): a card's picture loads as the card comes within about two screens of view, and then STAYS
+     drawn, as in other IPTV apps: scrolling back, or leaving a screen and coming back, shows it at once. Only when
+     more pictures are drawn than the budget allows (TVs: about 130 MB of pictures; see BUDGET) are the ones seen
+     longest ago let go, never one on or near the screen. Engines without IntersectionObserver (Samsung Tizen 3 and
+     older) load each picture straight away. */
+  var io = null, ioTried = false, drawn = [], tick = 0;
+  var TV = typeof Platform !== 'undefined' && (Platform.name === 'tizen' || Platform.name === 'webos' || (Platform.name === 'android' && Platform.device !== 'mobile'));
+  var BUDGET = TV ? 420 : 1200;   // pictures kept drawn (a TV poster at 230x345 holds 0.3 MB once drawn)
   function observer() {
     if (ioTried) return io;
     ioTried = true;
@@ -203,31 +215,53 @@ var Cache = (function () {
         for (var i = 0; i < entries.length; i++) {
           var e = entries[i], im = e.target;
           // a card taken off the page (another category opened): stop watching it, so it can be freed
-          if (!document.documentElement.contains(im)) { io.unobserve(im); lazyDrop(im); continue; }
-          if (e.isIntersecting) lazyLoad(im); else lazyDrop(im);
+          if (!document.documentElement.contains(im)) { io.unobserve(im); forget(im); continue; }
+          im._mdxNear = e.isIntersecting;
+          if (e.isIntersecting) { im._mdxSeen = ++tick; lazyLoad(im); }
+          else if (im._mdxCancel) { im._mdxCancel(); im._mdxCancel = null; im._mdxOn = false; }   // passed before it came: not fetched
         }
-      }, { rootMargin: '1000px 1400px' });
+      }, { rootMargin: '2000px 2000px' });
     } catch (e) { io = null; }
     return io;
   }
   function lazyLoad(im) {
     if (im._mdxOn) return;
     im._mdxOn = true;
-    im._mdxCancel = image(im._mdxUrl, function (src) { im._mdxCancel = null; if (im._mdxOn && src) im.src = src; }, { w: im._mdxW });
+    im._mdxCancel = image(im._mdxUrl, function (src) {
+      im._mdxCancel = null;
+      if (!im._mdxOn || !src) return;
+      im.src = src;
+      if (!im._mdxDrawn) { im._mdxDrawn = true; drawn.push(im); if (drawn.length > BUDGET) overBudget(); }
+    }, { w: im._mdxW });
   }
-  function lazyDrop(im) {
-    if (!im._mdxOn) return;
-    im._mdxOn = false;
+  function forget(im) {
     if (im._mdxCancel) { im._mdxCancel(); im._mdxCancel = null; }
-    if (im.getAttribute('src')) im.removeAttribute('src');
+    im._mdxOn = false;
+    if (im._mdxDrawn) { im._mdxDrawn = false; var i = drawn.indexOf(im); if (i >= 0) drawn.splice(i, 1); }
+  }
+  /* over the budget: let go of the pictures seen longest ago (down to 85 % of it), keeping all near the screen */
+  function overBudget() {
+    drawn = drawn.filter(function (im) { if (document.documentElement.contains(im)) return true; im._mdxDrawn = false; im._mdxOn = false; return false; });
+    if (drawn.length <= BUDGET) return;
+    var far = drawn.filter(function (im) { return !im._mdxNear; }).sort(function (a, b) { return (a._mdxSeen || 0) - (b._mdxSeen || 0); });
+    var drop = far.slice(0, Math.max(0, drawn.length - Math.floor(BUDGET * 0.85)));
+    drop.forEach(function (im) {
+      im._mdxDrawn = false; im._mdxOn = false;
+      if (im.getAttribute('src')) im.removeAttribute('src');   // it loads again if the card comes back near the screen
+    });
+    drawn = drawn.filter(function (im) { return im._mdxDrawn; });
   }
   function lazy(im, url, w) {
     im._mdxUrl = url; im._mdxW = w;
     var o = observer();
     if (o) o.observe(im); else lazyLoad(im);
   }
-  /* a new screen: forget the old one's pictures (the observer would otherwise keep them) */
-  function lazyReset() { if (io) io.disconnect(); }
+  /* a new screen: the old screen's cards are gone, their pictures leave the budget (they stay in the in-memory
+     store, so coming back to that screen draws them at once) */
+  function lazyReset() {
+    if (io) io.disconnect();
+    drawn = [];   // (called just before the old screen is taken off the page)
+  }
 
   return { getData: getData, setData: setData, clearData: clearData, image: image, clearImages: clearImages, live: live,
     lazy: lazy, lazyReset: lazyReset };
