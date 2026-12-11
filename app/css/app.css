@@ -630,6 +630,9 @@ html[dir=rtl] .no-flex-gap .yt-grid > * { margin: 0 0 26px 22px; }
 /* full screen while reading: no sidebar, title bar or hint bar */
 #app-root.immersive #sidebar, #app-root.immersive #topbar, #app-root.immersive #hintbar { display: none; }
 #app-root.immersive #view { left: 0 !important; right: 0 !important; }
+/* opened from the "Mdluex Quran" icon: the Quran alone, without the IPTV side menu or the account chip */
+#app-root.quran-only #sidebar, #app-root.quran-only #account-chip { display: none !important; }
+#app-root.quran-only #view, #app-root.quran-only #topbar, #app-root.quran-only #hintbar { left: 0 !important; right: 0 !important; }
 .mushaf { position: absolute; top: 0; right: 0; bottom: 0; left: 0; overflow: hidden; }
 
 /* the page fills the screen: cream paper inside a wide floral border band between thin red rules, as in printed mushafs */

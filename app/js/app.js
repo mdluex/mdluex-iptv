@@ -370,6 +370,7 @@ var App = (function () {
   }
 
   function openSidebar() {
+    if (quranOnly) return;   // opened from the "Mdluex Quran" icon: no IPTV menu
     var sb = document.getElementById('sidebar');
     sb.classList.add('open');
     if (!Focus.current || !Focus.current.closest('#sidebar')) {
@@ -394,10 +395,16 @@ var App = (function () {
 
   /* ---------- router ---------- */
   var quranOnly = false;   // opened from the "Mdluex Quran" icon (until the person goes to another section)
+  /* Quran-only: the screen is the Quran alone, as an app of its own: no IPTV side menu, no account chip */
+  function setQuranOnly(on) {
+    quranOnly = !!on;
+    var r = document.getElementById('app-root');
+    if (r) r.classList.toggle('quran-only', quranOnly);
+  }
   function go(name, params, opts) {
     opts = opts || {};
     if (currentView && Focus.current && document.getElementById('view').contains(Focus.current)) currentView._lastFocus = Focus.current;
-    if (opts.reset) { stack = []; if (name !== 'quran') quranOnly = false; }
+    if (opts.reset) { stack = []; if (name !== 'quran') setQuranOnly(false); }
     if (!opts.replace || !stack.length) stack.push({ name: name, params: params || {} });
     else stack[stack.length - 1] = { name: name, params: params || {} };
     render(stack[stack.length - 1], opts);
@@ -680,8 +687,8 @@ var App = (function () {
   function openQuran() {
     if (window.PlayerUI) PlayerUI.exit();   // a video that was playing stops (nothing happens if none)
     closeSidebar();
+    setQuranOnly(true);
     go('quran', {}, { reset: true });
-    quranOnly = true;
   }
   /* LG: the "Mdluex Quran" icon is added the first time the app runs (Android and Windows add theirs themselves;
      Samsung's comes from the installer). After that only the Settings switch changes it. */
