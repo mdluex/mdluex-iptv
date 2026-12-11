@@ -145,6 +145,18 @@ var Api = (function () {
   Xtream.prototype.diskKey = function (params) {
     return 'x:' + (this.pl.id || '') + ':' + this.base + ':' + this.pl.username + ':' + JSON.stringify(params || {});
   };
+  /* The in-memory copies. Whole catalogs stay as long as the app runs; everything else (movie / series details,
+     TV guide entries, single categories: asked for just by moving the focus) is limited to the newest SMALL_MAX,
+     so a long evening of browsing doesn't fill the TV's memory. dt: when that copy was fetched from the server. */
+  var SMALL_MAX = 60;
+  Xtream.prototype.put = function (key, entry, params) {
+    this.cache[key] = entry;
+    if (isBig(params)) return;
+    var order = this._order = this._order || [];
+    var i = order.indexOf(key); if (i >= 0) order.splice(i, 1);
+    order.push(key);
+    while (order.length > SMALL_MAX) delete this.cache[order.shift()];
+  };
   Xtream.prototype.call = function (params, opts) {
     opts = opts || {};
     var self = this, key = JSON.stringify(params || {}), ttl = opts.ttl == null ? 30 * 60 * 1000 : opts.ttl;
@@ -152,24 +164,33 @@ var Api = (function () {
     // (a fresh copy asked for — opts.net — must really ask the server: the in-memory copy is the old one)
     if (c && !opts.net && Date.now() - c.t < ttl) return Promise.resolve(c.v);
     var keep = !opts.net && params && KEEP[params.action];
+    var dk = keep && self.diskKey(params);
+    self._refreshing = self._refreshing || {};
+    // old: get a fresh copy quietly (shown the next time this list or page opens)
+    function refreshLater(old, fetchedAt) {
+      if (Date.now() - fetchedAt <= keep || self._refreshing[dk]) return;
+      self._refreshing[dk] = true;
+      inBackground(function () {
+        return self.call(params, Object.assign({}, opts, { net: true, retries: 1 })).then(function (v) { delete self._refreshing[dk]; changed(params, old, v); }, function () { delete self._refreshing[dk]; });
+      }, isBig(params));
+    }
+    // Already in memory, and never older than the copy saved on the device: use it. Reading the saved copy again
+    // would build a second whole catalog (tens of MB) next to the first, which is how a TV ran out of memory.
+    if (keep && c && c.dt && !(opts.fresh && Date.now() - c.dt > opts.fresh)) {
+      c.t = Date.now();
+      refreshLater(c.v, c.dt);
+      return Promise.resolve(c.v);
+    }
     if (keep && typeof Cache !== 'undefined') {
-      var dk = self.diskKey(params);
       return Cache.getData(dk).then(function (d) {
         if (!d) return self.call(params, Object.assign({}, opts, { net: true }));
         // wanted fresh (a series page: its newest episodes): ask the server first, the saved copy if it is slow or down
         if (opts.fresh && Date.now() - d.t > opts.fresh) {
           return self.call(params, Object.assign({}, opts, { net: true, retries: 1, timeout: 8000 }))
-            .then(function (v) { changed(params, d.v, v); return v; }, function () { self.cache[key] = { t: Date.now(), v: d.v }; return d.v; });
+            .then(function (v) { changed(params, d.v, v); return v; }, function () { self.put(key, { t: Date.now(), v: d.v, dt: d.t }, params); return d.v; });
         }
-        self.cache[key] = { t: Date.now(), v: d.v };
-        // old: get a fresh copy quietly (shown the next time this list or page opens)
-        self._refreshing = self._refreshing || {};
-        if (Date.now() - d.t > keep && !self._refreshing[dk]) {
-          self._refreshing[dk] = true;
-          inBackground(function () {
-            return self.call(params, Object.assign({}, opts, { net: true, retries: 1 })).then(function (v) { delete self._refreshing[dk]; changed(params, d.v, v); }, function () { delete self._refreshing[dk]; });
-          }, isBig(params));
-        }
+        self.put(key, { t: Date.now(), v: d.v, dt: d.t }, params);
+        refreshLater(d.v, d.t);
         return d.v;
       });
     }
@@ -187,7 +208,11 @@ var Api = (function () {
       });
     }
     return run().then(function (v) {
-      if (ttl > 0) self.cache[key] = { t: Date.now(), v: v };
+      // a whole catalog that came back the same as the one in memory: keep using the one in memory (the screens
+      // already hold it), so there are never two copies of it
+      var same = isBig(params) && c && sig(c.v) === sig(v);
+      if (same) v = c.v;
+      if (ttl > 0) self.put(key, { t: Date.now(), v: v, dt: Date.now() }, params);
       if (params && KEEP[params.action] && typeof Cache !== 'undefined') keepOnDevice(self.diskKey(params), v, isBig(params));
       return v;
     }, function (e) {

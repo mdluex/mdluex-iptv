@@ -276,6 +276,7 @@ html.platform-pc .osd-top { padding-left: 120px; }
 }
 .ch .num { width: 60px; color: var(--muted); font-size: 22px; text-align: right; flex: none; }
 .ch .logo { width: 92px; height: 60px; flex: none; border-radius: 6px; background: #0e0e12 center/contain no-repeat; }
+.ch .logo .logo-img { position: absolute; top: 0; left: 0; width: 100%; height: 100%; object-fit: contain; }
 .ch .name { flex: 1; font-size: 25px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .ch .star { color: var(--accent); font-size: 24px; }
 .ch.playing .name { color: var(--accent); }

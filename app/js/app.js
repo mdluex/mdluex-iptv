@@ -411,6 +411,7 @@ var App = (function () {
     currentView.params = entry.params; currentView.name = entry.name;   // which screen (views redraw it when new data arrives)
     entry.view = currentView;
     var main = document.getElementById('view');
+    if (window.Cache && Cache.lazyReset) Cache.lazyReset();   // the old screen's pictures are let go
     main.innerHTML = '';
     document.getElementById('page-title').textContent = T(v.title || '');
     setHints([]);

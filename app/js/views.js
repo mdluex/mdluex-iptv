@@ -44,6 +44,9 @@
   }
   function favHow() { return Platform.colorKeys ? 'Press the yellow button' : (Platform.fireTV ? 'Press ☰' : Platform.name === 'pc' ? 'Right-click it' : 'Hold OK'); }
 
+  /* the width a card's picture is kept at: about 1.5 times the card's own width (sharp on big screens and phones,
+     and a fraction of the memory of the provider's full-size posters) */
+  var CARD_W = { poster: 342, wide: 600, short: 330, 'logo-card': 300 };
   function card(o) {
     var c = h('div', { class: 'card ' + (o.kind || 'poster') + (o.progress != null ? ' has-prog' : ''), data: { key: o.key || '' } });
     var showsCaption = o.kind !== 'poster' || o.caption;
@@ -51,8 +54,9 @@
     if (o.img) {
       var im = h('img', { alt: '' });
       im.onerror = function () { im.remove(); };
-      // the poster from the device's own store when it was seen before (Cache), else downloaded once and kept
-      Cache.image(o.img, function (src) { im.src = src; });
+      // the poster from the device's own store when it was seen before (Cache), else downloaded once and kept,
+      // at about the card's size, and only while the card is on or near the screen (see Cache.lazy)
+      Cache.lazy(im, o.img, CARD_W[o.kind || 'poster'] || 360);
       c.appendChild(im);
     }
     if (showsCaption) c.appendChild(h('div', { class: 'cap', dir: 'auto' }, [o.title || '', o.sub ? h('small', { text: o.sub }) : null]));
@@ -204,6 +208,7 @@
       var my = ++bgToken;
       if (!url) { bd.style.backgroundImage = css; return; }
       // the big picture from the device's store too (kept between starts), else downloaded once
+      // at most full-HD wide: a 4K backdrop costs four times the memory for nothing on a TV
       Cache.image(url, function (src) {
         if (my !== bgToken) return;
         var c2 = src && src !== url ? css.split(url).join(src) : css;
@@ -211,7 +216,7 @@
         im.src = src || url;
         var done = function () { if (my === bgToken) bd.style.backgroundImage = c2; };
         if (im.decode) im.decode().then(done, done); else { im.onload = done; im.onerror = done; }
-      });
+      }, { w: 1920, big: true });
     }
     hero.update = function (opts) {
       o = opts;
@@ -693,7 +698,8 @@
     if (!api || api.isDemo || document.hidden) return;
     var pl = document.getElementById('player-layer');
     if (pl && !pl.classList.contains('hidden')) return;   // not while watching
-    try { api.vodStreams().catch(function () {}); api.series().catch(function () {}); } catch (e) {}
+    // one catalog after the other (each can be tens of MB): never both being read at the same moment
+    try { api.vodStreams().catch(function () {}).then(function () { return api.series(); }).catch(function () {}); } catch (e) {}
   }
   setInterval(checkForNew, 30 * 60e3);
   document.addEventListener('visibilitychange', function () { if (!document.hidden) setTimeout(checkForNew, 5000); });
@@ -723,8 +729,10 @@
           if (cat.category_id === '_cont') {
             p = Promise.resolve(Store.continueWatching().filter(function (x) { return isMovie ? x.type === 'movie' : x.type === 'episode'; }));
           } else if (cat.category_id === '_fav') p = Promise.resolve(Store.favs()[type]);
-          else if (cat.category_id === '_new') p = grouped(kind).then(function (g) { return sortRecent(g.all.map(isMovie ? normMovie : normSeries)).slice(0, 150); });
-          else if (cat.category_id === '_all') p = grouped(kind).then(function (g) { return g.all.map(isMovie ? normMovie : normSeries); });
+          // (the newest 150 picked in one pass, and the whole list converted once per catalog: these used to rebuild
+          //  and sort all 20 000 titles each time the focus passed over them)
+          else if (cat.category_id === '_new') p = grouped(kind).then(function (g) { return newestRaw(g.all, 150, isMovie ? 'added' : 'last_modified').map(isMovie ? normMovie : normSeries); });
+          else if (cat.category_id === '_all') p = grouped(kind).then(function (g) { return g.norm || (g.norm = g.all.map(isMovie ? normMovie : normSeries)); });
           else if (String(cat.category_id).indexOf('_trend:') === 0) {
             // popular on a streaming service (TMDB), only what this playlist has, most popular first
             var svc = String(cat.category_id).slice(7);
@@ -955,9 +963,18 @@
         }, 300);
       }
       function chRow(ch) {
+        // the channel's logo at about its shown size, and only while the row is near the screen (a category can
+        // hold hundreds of channels, and providers' logos are often large pictures)
+        var logo = h('div', { class: 'logo', style: ch.icon ? {} : { backgroundImage: grad(ch.name) } }, ch.icon ? null : [placeholder(ch.name)]);
+        if (ch.icon) {
+          var li = h('img', { alt: '', class: 'logo-img' });
+          li.onerror = function () { li.remove(); logo.style.backgroundImage = grad(ch.name); logo.appendChild(placeholder(ch.name)); };
+          logo.appendChild(li);
+          Cache.lazy(li, ch.icon, 184);
+        }
         var el = h('div', { class: 'ch', data: { key: 'ch:' + ch.id } }, [
           h('div', { class: 'num', text: ch.num ? String(ch.num) : '' }),
-          h('div', { class: 'logo', style: { backgroundImage: ch.icon ? 'url("' + ch.icon + '")' : grad(ch.name) } }, ch.icon ? null : [placeholder(ch.name)]),
+          logo,
           h('div', { class: 'name', text: ch.name, dir: 'auto' }),
           h('div', { class: 'star', text: Store.isFav('live', ch.id) ? '★' : '' })]);
         el._item = ch;
@@ -1148,15 +1165,11 @@
               var eimg = h('img', { alt: '' });
               eimg.onerror = function () { this.remove(); };
               thumb.appendChild(eimg);
-              (function (eimg) {
-                Cache.image(ei.movie_image, function (src, release) {
-                  eimg.onload = function () {
-                    if (release) release();
-                    if (this.naturalWidth > 60) { if (this.parentNode) this.parentNode.classList.remove('fallback'); } else this.remove();
-                  };
-                  eimg.src = src;
-                });
-              })(eimg);
+              eimg.onload = function () {
+                if (this.naturalWidth > 60) { if (this.parentNode) this.parentNode.classList.remove('fallback'); } else this.remove();
+              };
+              // kept at about its shown size, and drawn only while it is near the screen (a season can have 100 episodes)
+              Cache.lazy(eimg, ei.movie_image, 450);
             }
             if (Store.inProgress(p)) thumb.appendChild(h('div', { class: 'prog' }, [h('i', { style: { width: (p.pos / p.dur * 100) + '%' } })]));
             var body = h('div', { class: 'body' }, [

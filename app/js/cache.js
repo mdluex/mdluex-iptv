@@ -3,7 +3,7 @@
    quietly in the background. If the device has no IndexedDB, everything simply loads from the internet as before. */
 var Cache = (function () {
   var DB = 'mdlx-cache', dbJob = null;
-  var IMG_MAX = 900;          // posters kept (oldest seen are removed first)
+  var IMG_MAX = 1500;         // pictures kept (oldest seen are removed first); card pictures are small (about 30 KB)
   var IMG_MAX_BYTES = 1500000; // a single picture larger than this is not kept (big backdrops stay in the browser cache)
 
   function db() {
@@ -84,41 +84,151 @@ var Cache = (function () {
       }).catch(function () {});
     }, 4000);
   }
-  /* image(url, show): show(src) gets a picture address to use — the saved copy when there is one, otherwise it is
-     downloaded once and saved. If the picture's server does not let the app keep it, show(url) loads it normally. */
+  /* A picture made smaller, for cards: providers send posters at 600x900 or more for a 230x345 card, and every
+     poster drawn costs width x height x 4 bytes of the TV's memory (2.2 MB at 600x900). Scrolling a long list
+     with full-size posters runs the TV out of memory and the system closes the app. So a card's picture is
+     shrunk once to about its shown size and that small copy is kept (key "w<width>:<address>"). */
+  function shrink(b, w) {
+    return new Promise(function (res) {
+      var keepAlpha = /png|gif|webp/.test(b.type || '');
+      function draw(src, sw, sh, done) {
+        if (!sw || sw <= w * 1.15) { done(); res(b); return; }   // already small enough
+        var c = document.createElement('canvas');
+        c.width = w; c.height = Math.max(1, Math.round(sh * w / sw));
+        var g = c.getContext('2d');
+        g.drawImage(src, 0, 0, c.width, c.height);
+        done();
+        var type = keepAlpha ? 'image/png' : 'image/jpeg';
+        if (c.toBlob) c.toBlob(function (out) { res(out && out.size < b.size ? out : b); }, type, 0.86);
+        else {   // older engines: through a data address
+          try {
+            var d = c.toDataURL(type, 0.86), bin = atob(d.split(',')[1]), arr = new Uint8Array(bin.length);
+            for (var i = 0; i < bin.length; i++) arr[i] = bin.charCodeAt(i);
+            var out = new Blob([arr], { type: type });
+            res(out.size < b.size ? out : b);
+          } catch (e) { res(b); }
+        }
+      }
+      try {
+        if (typeof createImageBitmap === 'function') {
+          // decoded away from the page's own thread: no frozen frames while a page of posters arrives
+          createImageBitmap(b).then(function (bmp) {
+            try { draw(bmp, bmp.width, bmp.height, function () { if (bmp.close) bmp.close(); }); } catch (e) { res(b); }
+          }, function () { res(b); });
+          return;
+        }
+        var u = URL.createObjectURL(b), im = new Image();
+        im.onload = function () { try { draw(im, im.naturalWidth, im.naturalHeight, function () { URL.revokeObjectURL(u); }); } catch (e) { URL.revokeObjectURL(u); res(b); } };
+        im.onerror = function () { URL.revokeObjectURL(u); res(b); };
+        im.src = u;
+      } catch (e) { res(b); }
+    });
+  }
+  /* image(url, show, opts): show(src) gets a picture address to use — the saved copy when there is one, otherwise it
+     is downloaded once and saved. If the picture's server does not let the app keep it, show(url) loads it normally.
+     opts.w: a card's picture, shrunk to this width (see shrink). Returns cancel(): when the card has left the screen
+     before its picture came, that picture is not fetched at all (fast scrolling doesn't pile up downloads). */
   /* Posters shown in this session stay ready in memory (address -> local picture), so going back to a page draws
      them at once instead of looking them up again. Up to MEM_MAX; the oldest are let go after that. */
-  var MEM_MAX = 500, mem = {}, memOrder = [], pending = {};
-  function remember(url, o) {
-    mem[url] = o; memOrder.push(url);
-    if (memOrder.length > MEM_MAX) { var old = memOrder.shift(); if (mem[old] && mem[old] !== o) { try { URL.revokeObjectURL(mem[old]); } catch (e) {} } delete mem[old]; }
+  /* big pictures (banner backdrops, opts.big) have their own, short list: each holds a few hundred KB */
+  var MEM_MAX = 400, BIG_MAX = 12, mem = {}, memOrder = [], bigOrder = [], pending = {};
+  function remember(key, o, big) {
+    var order = big ? bigOrder : memOrder;
+    mem[key] = o; order.push(key);
+    if (order.length > (big ? BIG_MAX : MEM_MAX)) { var old = order.shift(); if (mem[old] && mem[old] !== o) { try { URL.revokeObjectURL(mem[old]); } catch (e) {} } delete mem[old]; }
   }
-  function image(url, show) {
-    if (!url || /^(data|blob):/.test(url) || broken[url]) { show(url); return; }
-    if (mem[url]) { show(mem[url]); return; }                     // seen in this session: right away
-    if (pending[url]) { pending[url].push(show); return; }        // already on its way: share it
-    pending[url] = [show];
+  function noop() {}
+  function image(url, show, opts) {
+    var w = opts && opts.w, key = w ? 'w' + w + ':' + url : url;
+    if (!url || /^(data|blob):/.test(url) || broken[url]) { show(url); return noop; }
+    if (mem[key]) { show(mem[key]); return noop; }                // seen in this session: right away
+    if (pending[key]) { pending[key].push(show); return cancelFn(key, show); }   // already on its way: share it
+    pending[key] = [show];
     // newest first: the page on screen now goes before pages already left
     queue.unshift(function () {
-      return tx('img', 'readonly', function (s) { return s.get(url); }).then(function (r) {
+      if (!pending[key] || !pending[key].length) { delete pending[key]; return Promise.resolve(); }   // nobody waits any more
+      return tx('img', 'readonly', function (s) { return s.get(key); }).then(function (r) {
         if (r && r.b) {
           // remember it was used, so busy pictures are kept (at most once a day)
-          if (Date.now() - r.t > 86400000) tx('img', 'readwrite', function (s) { s.put({ t: Date.now(), b: r.b }, url); }).catch(function () {});
+          if (Date.now() - r.t > 86400000) tx('img', 'readwrite', function (s) { s.put({ t: Date.now(), b: r.b }, key); }).catch(function () {});
           return r.b;
         }
-        return fromNet(url);
+        if (!w) return fromNet(url);
+        // a card's picture: the full one (saved, or downloaded without keeping it), shrunk, and the small one kept
+        return tx('img', 'readonly', function (s) { return s.get(url); }).then(function (r2) {
+          return r2 && r2.b ? r2.b : fetchBlob(url);
+        }).then(function (big) {
+          return shrink(big, w).then(function (small) {
+            if (small.size && small.size <= IMG_MAX_BYTES) tx('img', 'readwrite', function (s) { s.put({ t: Date.now(), b: small }, key); }).then(trimSoon, function () {});
+            return small;
+          });
+        });
       }).then(function (b) {
         var o = URL.createObjectURL(b);
-        remember(url, o);
+        remember(key, o, opts && opts.big);
         return o;
       }, function () { broken[url] = 1; return url; }).then(function (src) {
-        var list = pending[url] || []; delete pending[url];
+        var list = pending[key] || []; delete pending[key];
         list.forEach(function (fn) { try { fn(src); } catch (e) {} });
       });
     });
     pump();
+    return cancelFn(key, show);
+  }
+  function cancelFn(key, show) {
+    return function () { var l = pending[key]; if (l) { var i = l.indexOf(show); if (i >= 0) l.splice(i, 1); } };
+  }
+  function fetchBlob(url) {
+    return fetch(url, { cache: 'force-cache' }).then(function (r) {
+      if (!r.ok) throw new Error('HTTP ' + r.status);
+      return r.blob();
+    }).then(function (b) {
+      if (/^(text|application\/json)/.test(b.type || '')) throw new Error('not an image');
+      return b;
+    });
   }
   function clearImages() { return tx('img', 'readwrite', function (s) { s.clear(); }).catch(function () {}); }
 
-  return { getData: getData, setData: setData, clearData: clearData, image: image, clearImages: clearImages, live: live };
+  /* lazy(img, url, w): a card's picture is only drawn while the card is on or near the screen. It loads when the
+     card comes within about a screen of view and is let go (its memory freed) when the card is far away again, so a
+     long list scrolled from top to bottom keeps only a few screens of pictures in memory, not thousands. Engines
+     without IntersectionObserver (Samsung Tizen 3 and older) load each picture straight away, as before. */
+  var io = null, ioTried = false;
+  function observer() {
+    if (ioTried) return io;
+    ioTried = true;
+    if (typeof IntersectionObserver === 'undefined') return null;
+    try {
+      io = new IntersectionObserver(function (entries) {
+        for (var i = 0; i < entries.length; i++) {
+          var e = entries[i], im = e.target;
+          // a card taken off the page (another category opened): stop watching it, so it can be freed
+          if (!document.documentElement.contains(im)) { io.unobserve(im); lazyDrop(im); continue; }
+          if (e.isIntersecting) lazyLoad(im); else lazyDrop(im);
+        }
+      }, { rootMargin: '1000px 1400px' });
+    } catch (e) { io = null; }
+    return io;
+  }
+  function lazyLoad(im) {
+    if (im._mdxOn) return;
+    im._mdxOn = true;
+    im._mdxCancel = image(im._mdxUrl, function (src) { im._mdxCancel = null; if (im._mdxOn && src) im.src = src; }, { w: im._mdxW });
+  }
+  function lazyDrop(im) {
+    if (!im._mdxOn) return;
+    im._mdxOn = false;
+    if (im._mdxCancel) { im._mdxCancel(); im._mdxCancel = null; }
+    if (im.getAttribute('src')) im.removeAttribute('src');
+  }
+  function lazy(im, url, w) {
+    im._mdxUrl = url; im._mdxW = w;
+    var o = observer();
+    if (o) o.observe(im); else lazyLoad(im);
+  }
+  /* a new screen: forget the old one's pictures (the observer would otherwise keep them) */
+  function lazyReset() { if (io) io.disconnect(); }
+
+  return { getData: getData, setData: setData, clearData: clearData, image: image, clearImages: clearImages, live: live,
+    lazy: lazy, lazyReset: lazyReset };
 })();

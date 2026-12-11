@@ -59,6 +59,7 @@ var PhoneLink = (function () {
   }
 
   function xhr(method, url, body, done) {
+    done = done || function () {};   // the "received" message is sent without waiting for an answer
     var x = new XMLHttpRequest();
     x.open(method, url, true);
     x.timeout = 15000;

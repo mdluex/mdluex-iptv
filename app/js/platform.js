@@ -33,7 +33,7 @@ var Platform = (function () {
 
   return {
     name: name,
-    version: '1.6.9',
+    version: '1.6.10',
     device: device,
     fireTV: device === 'firetv',
     colorKeys: colorKeys,
@@ -175,7 +175,7 @@ var Platform = (function () {
               id: 'com.mdluex.iptv', title: 'Mdluex Quran', icon: dir + 'quran-icon-80.png', largeIcon: dir + 'quran-icon-130.png',
               bgImage: dir + 'webos-bg.png', iconColor: '#222222', params: { page: 'quran' }
             }, function (r) {
-              if (r && r.returnValue !== false && r.launchPointId) { localStorage.setItem('mdx-quran-lp', r.launchPointId); cb(true); }
+              if (r && r.returnValue !== false && r.launchPointId) { try { localStorage.setItem('mdx-quran-lp', r.launchPointId); } catch (e) {} cb(true); }
               else cb(false);
             });
             return;

@@ -20,6 +20,22 @@ var Focus = (function () {
     });
   }
   function zoneOf(el) { return el ? el.closest('[data-zone]') : null; }
+  /* A long list (a grid scrolled down to thousands of titles): only the items around the current one can be next,
+     so only those are measured. Measuring every card on each key press made a long list slower and slower. */
+  var NEAR = 60;
+  function near(z) {
+    var kids = z.children;
+    if (kids.length <= 4 * NEAR || current.parentNode !== z) return null;
+    var i = Array.prototype.indexOf.call(kids, current);
+    var out = [];
+    for (var k = Math.max(0, i - NEAR), end = Math.min(kids.length, i + NEAR + 1); k < end; k++) {
+      var e = kids[k];
+      if (!e.classList.contains('focusable') || e.classList.contains('disabled')) continue;
+      var r = e._r = e.getBoundingClientRect();
+      if (r.width > 0 && r.height > 0) out.push(e);
+    }
+    return out;
+  }
 
   function set(el, opts) {
     if (!el) return;
@@ -72,7 +88,7 @@ var Focus = (function () {
     if (hook) { var res = hook(current); if (res === true) return true; if (res && res.nodeType) { set(res); return true; } }
     var cur = current.getBoundingClientRect();
     // look inside the current row/column first (cheap); only measure the rest of the screen if needed
-    var best = z ? pick(cur, candidates(z).filter(function (e) { return e !== current && zoneOf(e) === z; }), dir) : null;
+    var best = z ? pick(cur, (near(z) || candidates(z)).filter(function (e) { return e !== current && zoneOf(e) === z; }), dir) : null;
     if (!best) {
       // (when the current item has no zone, e.g. a form in a pop-up, every other item is a candidate)
       best = pick(cur, candidates(r).filter(function (e) { return e !== current && (!z || zoneOf(e) !== z); }), dir);
