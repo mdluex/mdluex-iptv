@@ -413,7 +413,7 @@ var Api = (function () {
   /* ------------------------------------------------------------------ */
   /* 18+ filter: Settings → "Hide 18+ and adult content" takes such categories and titles out of every list.
      Categories by name; titles by being in such a category, by their name, or (when details are known) their age rating. */
-  var ADULT_CAT = /(^|[^a-z])(adults?|xxx|porn\w*|sex|erotic\w*)([^a-z]|$)|18\s*\+|\+\s*18|للكبار|للبالغين|إباحي/i;
+  var ADULT_CAT = /(^|[^a-z])(adult\w*|xxx\w*|porn\w*|sex|sex[eoy]|erot\w*|hentai|erwachsene\w*|yeti[sş]kin)([^a-z]|$)|18\s*\+|\+\s*18|للكبار|للبالغين|[إا]باحي|взросл/i;
   var ADULT_ITEM = /(^|[^a-z])(xxx|porn\w*|erotic\w*)([^a-z]|$)|18\s*\+|\+\s*18|[\[(]\s*18\s*[\])]|للكبار|للبالغين|إباحي/i;
   function hideAdult() { return typeof Store !== 'undefined' && !!Store.settings().hideAdult; }
   function adultRating(info) {
@@ -421,13 +421,30 @@ var Api = (function () {
     var v = [info.age, info.mpaa_rating, info.mpaa, info.certification, info.rated, info.content_rating].filter(Boolean).join(' ');
     return /NC-?17|TV-?MA|(^|[^a-z])x{1,3}([^a-z]|$)|(^|\D)(18|21)\s*\+?(\D|$)/i.test(v);
   }
-  function isAdult(item, info, api) {
-    if (item) {
-      if (ADULT_ITEM.test(item.name || '')) return true;
-      var c = item.cat != null ? String(item.cat) : null, ac = api && api.adultCats;
-      if (c && ac && Object.keys(ac).some(function (k) { return ac[k] && ac[k][c]; })) return true;
-    }
+  function isAdultCat(name) { return ADULT_CAT.test(name || ''); }
+  // (kind: 'live', 'vod' or 'series'; a provider can give a movie category and a channel category the same number)
+  function inAdultCat(item, api, kind) {
+    var ac = api && api.adultCats && api.adultCats[kind];
+    return !!item.adult || (item.cat != null && !!ac && !!ac[String(item.cat)]);
+  }
+  function isAdult(item, info, api, kind) {
+    if (item && (ADULT_ITEM.test(item.name || '') || inAdultCat(item, api, kind))) return true;
     return adultRating(info);
+  }
+  /* what the viewer's own lists remember of a title also says where it is from (see inSight in views.js) */
+  function tag(o, item, api, kind) {
+    if (item.cat != null) o.cat = item.cat;
+    if (inAdultCat(item, api, kind)) o.adult = 1;
+    return o;
+  }
+  /* once per kind and session, when the whole list is here: what was watched before categories were noted (cats: { id: 1 }) */
+  function noteOld(api, kind, list, cats) {
+    api._noted = api._noted || {};
+    if (!cats || api._noted[kind]) return;
+    api._noted[kind] = 1;
+    var ids = {}, any = 0;
+    list.forEach(function (x) { if (cats[String(x.category_id)]) { ids[x.stream_id != null ? x.stream_id : x.series_id] = x.category_id; any = 1; } });
+    if (any) Store.markAdult(kind, ids);
   }
   function withAdultFilter(a) {
     var kinds = { live: ['liveCategories', 'liveStreams'], vod: ['vodCategories', 'vodStreams'], series: ['seriesCategories', 'series'] };
@@ -438,7 +455,7 @@ var Api = (function () {
       function cats() {
         return rawC.call(a).then(function (list) {
           var ids = {};
-          list.forEach(function (c) { if (ADULT_CAT.test(c.category_name || '')) ids[String(c.category_id)] = 1; });
+          list.forEach(function (c) { if (isAdultCat(c.category_name)) ids[String(c.category_id)] = 1; });
           a.adultCats[k] = ids;
           return list;
         });
@@ -452,6 +469,7 @@ var Api = (function () {
         if (cat != null && a.adultCats[k] && a.adultCats[k][String(cat)]) return Promise.resolve([]);
         return Promise.all([a.adultCats[k] ? null : cats().catch(function () {}), rawS.apply(a, args)]).then(function (r) {
           var ids = a.adultCats[k] || {};
+          if (cat == null) noteOld(a, k, r[1], ids);
           return r[1].filter(function (x) { return !ids[String(x.category_id)] && !ADULT_ITEM.test(x.name || ''); });
         });
       };
@@ -464,5 +482,5 @@ var Api = (function () {
     return withAdultFilter(a);
   }
 
-  return { create: create, ApiError: ApiError, normalizeServer: normalizeServer, isAdult: isAdult };
+  return { create: create, ApiError: ApiError, normalizeServer: normalizeServer, isAdult: isAdult, isAdultCat: isAdultCat, inAdultCat: inAdultCat, tag: tag, noteOld: noteOld };
 })();

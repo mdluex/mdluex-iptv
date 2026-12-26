@@ -18,15 +18,15 @@ var I18N = (function () {
     'Loading {0}…': 'جارٍ تحميل {0}…', 'Demo playback': 'تشغيل تجريبي',
     /* PIN */
     'Enter PIN': 'أدخل الرقم السري', 'Use the number buttons on your remote or the pad below.': 'استخدم أزرار الأرقام في الريموت أو لوحة الأرقام بالأسفل.',
-    'Wrong PIN': 'رقم سري خاطئ', 'Locked category': 'قسم مقفل', 'New PIN': 'الرقم السري الجديد', 'Repeat the new PIN': 'أعد إدخال الرقم السري الجديد',
+    'Wrong PIN': 'رقم سري خاطئ', 'Locked category': 'قسم مقفل', 'New PIN': 'الرقم السري الجديد', 
     'PIN changed': 'تم تغيير الرقم السري', 'PINs did not match': 'الرقمان غير متطابقين', 'Enter PIN to change': 'أدخل الرقم السري للتغيير',
     /* playlists & account */
     'Add playlist': 'إضافة قائمة', '+ Add playlist': '+ إضافة قائمة', ' (demo)': ' (تجريبي)', 'Manage playlists': 'إدارة القوائم',
     'Switch playlist': 'تبديل القائمة', 'Switched to {0}': 'تم التبديل إلى {0}', 'Add IPTV playlist': 'إضافة قائمة IPTV',
     'Edit playlist': 'تعديل القائمة', 'Name (anything you like)': 'الاسم (أي اسم تريده)', 'Server address': 'عنوان السيرفر',
     'Username': 'اسم المستخدم', 'Password': 'كلمة المرور', 'My IPTV': 'My IPTV',
-    'Server address and username are required.': 'عنوان السيرفر واسم المستخدم مطلوبان.', 'Checking…': 'جارٍ التحقق…',
-    'Save & connect': 'حفظ واتصال', 'Connecting…': 'جارٍ الاتصال…', 'expires {0}': 'ينتهي {0}', 'no expiry date': 'بدون تاريخ انتهاء',
+    'Server address and username are required.': 'عنوان السيرفر واسم المستخدم مطلوبان.', 
+    'Connecting…': 'جارٍ الاتصال…', 'expires {0}': 'ينتهي {0}', 'no expiry date': 'بدون تاريخ انتهاء',
     '✓ Connected – account {0}, {1}, connections {2}': '✓ تم الاتصال – الحساب {0}، {1}، الاتصالات {2}',
     'Checking account…': 'جارٍ التحقق من الحساب…', 'Account not checked': 'لم يتم التحقق من الحساب', 'Login rejected': 'تم رفض الدخول',
     'Active': 'نشط', 'Unknown': 'غير معروف', 'Expired': 'منتهي', 'Banned': 'محظور', 'Disabled': 'معطّل',
@@ -56,13 +56,17 @@ var I18N = (function () {
     'Watch Mdluex Channel': 'شاهد قناة Mdluex', 'Try demo': 'جرّب العرض التجريبي', 'Demo': 'تجريبي',
     'Press the yellow button': 'اضغط الزر الأصفر', 'Press ☰': 'اضغط ☰', 'Hold OK': 'اضغط مطوّلًا على OK',
     '{0} on a channel to add it here.': '{0} على أي قناة لإضافتها هنا.', 'No channels here.': 'لا توجد قنوات هنا.',
-    'Your list is empty. {0} on any channel, movie or series to add it.': 'قائمتك فارغة. {0} على أي قناة أو فيلم أو مسلسل لإضافته.',
+    'Your list is empty': 'قائمتك فارغة', '{0} on any channel, movie or series to keep it here.': '{0} على أي قناة أو فيلم أو مسلسل ليبقى هنا.',
+    'Browse movies': 'تصفح الأفلام', 'Browse series': 'تصفح المسلسلات', '{0} on a movie or series to add it here.': '{0} على أي فيلم أو مسلسل لإضافته هنا.',
+    'Loading episodes…': 'جارٍ تحميل الحلقات…', 'Loading details…': 'جارٍ تحميل التفاصيل…', 'In My List': 'في قائمتي', 'Watch again': 'المشاهدة مرة أخرى',
+    'Right-click it': 'انقر بالزر الأيمن', '{0}h {1}m': '{0} س {1} د', '{0}h': '{0} س', 'Quran data provided by Quran Foundation': 'بيانات القرآن مقدمة من Quran Foundation',
+    'Add to Favorites': 'إضافة إلى المفضلة', 'Remove from Favorites': 'إزالة من المفضلة', 'Added to Favorites': 'تمت الإضافة إلى المفضلة', 'Removed from Favorites': 'تمت الإزالة من المفضلة',
     'All Movies': 'كل الأفلام', 'All Series': 'كل المسلسلات', 'Channels': 'القنوات', 'Nothing here yet.': 'لا يوجد شيء هنا بعد.',
     'NOW · ': 'الآن · ', 'No TV guide for this channel.': 'لا يوجد دليل برامج لهذه القناة.',
-    'Cast: ': 'الممثلون: ', 'Director': 'إخراج', 'Creator': 'صانع العمل', 'Actors and creators': 'ممثلون وصنّاع', 'Cast and crew': 'طاقم العمل', 'Skip step (◀ ▶ while watching)': 'مقدار التقديم والترجيع (◀ ▶ أثناء المشاهدة)', '{0} seconds': '{0} ثانية', '{0}p · no ads': '{0}p · بدون إعلانات', 'No ads, when YouTube allows it': 'بدون إعلانات، عندما يسمح يوتيوب', '1 title': 'عنوان واحد', '{0} titles': '{0} عنوان', 'Nothing with {0} in your playlist.': 'لا يوجد شيء لـ {0} في قائمتك.', 'Director: ': 'الإخراج: ', 'Genre: ': 'النوع: ', 'Season {0}': 'الموسم {0}',
+    'Cast: ': 'الممثلون: ', 'Director': 'إخراج', 'Creator': 'صانع العمل', 'Actors and creators': 'ممثلون وصنّاع', 'Cast and crew': 'طاقم العمل', 'Skip step (◀ ▶ while watching)': 'مقدار التقديم والترجيع (◀ ▶ أثناء المشاهدة)', '{0} seconds': '{0} ثانية', '{0}p · no ads': '{0}p · بدون إعلانات', 'No ads, when YouTube allows it': 'بدون إعلانات، عندما يسمح يوتيوب', '1 title': 'عنوان واحد', '{0} titles': '{0} عنوان', 'Nothing with {0} in your playlist.': 'لا يوجد شيء لـ {0} في قائمتك.', 'Director: ': 'الإخراج: ', 'Season {0}': 'الموسم {0}',
     'Play S{0}:E{1}': 'تشغيل م{0}:ح{1}', 'Resume S{0}:E{1}': 'استئناف م{0}:ح{1}', 'S{0}:E{1}': 'م{0}:ح{1}', 'E{0}': 'ح{0}',
-    'Episode {0}': 'الحلقة {0}', 'No episodes.': 'لا توجد حلقات.',
-    'Search channels, movies, series, actors and Mdluex videos…': 'ابحث في القنوات والأفلام والمسلسلات والممثلين وفيديوهات Mdluex…',
+    'Episode {0}': 'الحلقة {0}', 
+    'Search channels, movies, series, actors, surahs and Mdluex videos…': 'ابحث في القنوات والأفلام والمسلسلات والممثلين والسور وفيديوهات Mdluex…',
     '{0} found': 'وُجد {0}', 'No results for "{0}".': 'لا توجد نتائج لـ "{0}".', 'Videos': 'الفيديوهات', 'Shorts': 'Shorts',
     'Playlists': 'قوائم التشغيل', 'Playlist': 'قائمة تشغيل', 'Playlist · {0}': 'قائمة تشغيل · {0}', '{0} videos': '{0} فيديو',
     '1 video': 'فيديو واحد', 'Featured video': 'فيديو مميز', 'Videos ({0})': 'الفيديوهات ({0})', 'Shorts ({0})': 'Shorts ({0})',
@@ -76,21 +80,28 @@ var I18N = (function () {
     'No channels found for "{0}".': 'لا توجد قنوات لـ "{0}".', 'Added': 'مضافة', 'This channel is already in your list': 'هذه القناة موجودة بالفعل في قائمتك',
     'Added {0}': 'تمت إضافة {0}', 'Could not reach YouTube. Check the internet connection and try again.': 'تعذّر الوصول إلى يوتيوب. تحقق من الاتصال بالإنترنت وحاول مرة أخرى.',
     /* Quran */
+    'Verse {0}': 'الآية {0}', 'Verse': 'الآية', 'Page {0}': 'الصفحة {0}', 'Page': 'الصفحة', 'Juz {0}': 'الجزء {0}', 'Juz': 'الجزء', 'Surah': 'السورة', 'Basmala': 'البسملة',
+    'Go to…': 'الانتقال إلى…', '1 to {0}': 'من ١ إلى {0}', 'Bookmarks': 'العلامات المحفوظة', 'Bookmark this verse': 'وضع علامة على هذه الآية', 'Remove the bookmark': 'إزالة العلامة',
+    'Bookmarked': 'تم وضع العلامة', 'Bookmark removed': 'تمت إزالة العلامة',
+    'No bookmarks yet. Bookmark a verse in the reader\'s options.': 'لا توجد علامات بعد. ضع علامة على آية من الخيارات أثناء القراءة.', 'How much is shown': 'طريقة العرض',
+    'Large: half a page': 'كبير: نصف صفحة', 'Largest: five lines': 'الأكبر: خمسة أسطر', 'Whole pages, as printed': 'صفحات كاملة كالمصحف المطبوع', 'Repeat': 'التكرار',
+    'Repeat: {0}': 'التكرار: {0}', 'Each verse twice': 'كل آية مرتين', 'Each verse {0} times': 'كل آية {0} مرات', 'The verse, until I stop it': 'الآية حتى أوقفها', 'The page': 'الصفحة',
+    'The surah': 'السورة', 'Recite from this verse': 'التلاوة من هذه الآية', 'Previous verse': 'الآية السابقة', 'Next verse': 'الآية التالية',
+    'Back to the recitation': 'العودة إلى موضع التلاوة', 'Start reciting when a surah opens': 'بدء التلاوة عند فتح السورة', 'At the end of the surah': 'عند نهاية السورة',
+    'Loading the page…': 'جارٍ تحميل الصفحة…', 'Tap to try again': 'المس الشاشة للمحاولة مرة أخرى', 'Press OK to try again': 'اضغط OK للمحاولة مرة أخرى',
+    'Could not play this recitation. Press OK to try again.': 'تعذّر تشغيل هذه التلاوة. اضغط OK للمحاولة مرة أخرى.',
     'Listen and read along: the verse and the word being recited light up as you listen.': 'استمع واقرأ معه: تضيء الآية والكلمة التي تُتلى أثناء الاستماع.',
-    'Turn the page': 'تقليب الصفحة',
-    'Page {0} · Juz {1}': 'الصفحة {0} · الجزء {1}', 'Small': 'صغير', 'Large': 'كبير', 'Larger': 'أكبر', 'Largest': 'الأكبر',
+    'Page {0} · Juz {1}': 'الصفحة {0} · الجزء {1}', 'Small': 'صغير', 'Large': 'كبير', 'Largest': 'الأكبر',
     'Makki': 'مكية','Madani': 'مدنية', '{0} verses': '{0} آية', 'Continue: {0}, verse {1}': 'متابعة: {0}، الآية {1}',
-    'Reciter: {0}': 'القارئ: {0}', 'Reciter': 'القارئ', 'Reciter ({0})': 'القارئ ({0})',
-    'Each word lights up': 'تظليل كل كلمة', 'Each verse lights up': 'تظليل كل آية', 'No highlighting': 'بدون تظليل', '{0} has not recorded this surah.': 'لم يسجّل {0} هذه السورة.', 'Listen & read': 'استماع وقراءة', 'Verse {0} of {1}': 'الآية {0} من {1}',
-    'Previous · next verse': 'الآية السابقة · التالية', 'Next · previous surah': 'السورة التالية · السابقة',
-    'Could not play this recitation': 'تعذّر تشغيل هذه التلاوة', 'Repeat the current verse': 'تكرار الآية الحالية',
-    'Tajweed colour guide': 'دليل ألوان التجويد', 'Tajweed colours': 'ألوان التجويد', 'Colour guide on the page': 'دليل الألوان بجانب الصفحة', 'Tafsir': 'التفسير', 'Tafsir of this verse': 'تفسير هذه الآية', 'Tafsir beside the page': 'التفسير بجانب الصفحة', 'Tafsir language': 'لغة التفسير', 'Tafsir edition': 'كتاب التفسير', 'Next surah': 'السورة التالية', 'Previous surah': 'السورة السابقة', 'Tajweed': 'التجويد', 'Recitation': 'التلاوة', 'Surahs': 'السور', 'No reciters found': 'لا يوجد قارئ بهذا الاسم', 'Search reciters': 'ابحث عن قارئ', 'Choose a reciter': 'اختر القارئ', 'Nothing to show for this verse.': 'لا يوجد تفسير لهذه الآية.', 'Could not load it. Check the internet connection.': 'تعذّر التحميل. تحقّق من اتصال الإنترنت.', 'Tajweed colours could not be loaded': 'تعذّر تحميل ألوان التجويد', 'Could not load the list of tafsirs': 'تعذّر تحميل قائمة التفاسير', 'Thanks': 'شكر وتقدير', 'Quran tajweed and tafsir by Abdelrahman Ahmed Ismail': 'تجويد وتفسير القرآن: عبد الرحمن أحمد إسماعيل', 'Nothing found': 'لا توجد نتائج',
-    'Continues to the next surah': 'سينتقل إلى السورة التالية', 'Stops at the end of the surah': 'سيتوقف عند نهاية السورة',
+    'Reciter: {0}': 'القارئ: {0}', 'Reciter': 'القارئ',
+    '{0} has not recorded this surah.': 'لم يسجّل {0} هذه السورة.', 'Listen & read': 'استماع وقراءة', 'Verse {0} of {1}': 'الآية {0} من {1}',
+    'Could not play this recitation': 'تعذّر تشغيل هذه التلاوة',
+    'Tajweed colour guide': 'دليل ألوان التجويد', 'Tajweed colours': 'ألوان التجويد', 'Colour guide on the page': 'دليل الألوان بجانب الصفحة', 'Tafsir': 'التفسير', 'Tafsir of this verse': 'تفسير هذه الآية', 'Tafsir beside the page': 'التفسير بجانب الصفحة', 'Tafsir language': 'لغة التفسير', 'Tafsir edition': 'كتاب التفسير', 'Next surah': 'السورة التالية', 'Previous surah': 'السورة السابقة', 'Tajweed': 'التجويد', 'Recitation': 'التلاوة', 'Surahs': 'السور', 'No reciters found': 'لا يوجد قارئ بهذا الاسم', 'Search reciters': 'ابحث عن قارئ', 'Choose a reciter': 'اختر القارئ', 'Nothing to show for this verse.': 'لا يوجد تفسير لهذه الآية.', 'Could not load it. Check the internet connection.': 'تعذّر التحميل. تحقّق من اتصال الإنترنت.', 'Could not load the list of tafsirs': 'تعذّر تحميل قائمة التفاسير', 'Thanks': 'شكر وتقدير', 'Quran tajweed and tafsir by Abdelrahman Ahmed Ismail': 'تجويد وتفسير القرآن: عبد الرحمن أحمد إسماعيل', 'Nothing found': 'لا توجد نتائج',
     'About this surah': 'عن هذه السورة', 'Word by word': 'كلمة بكلمة',
     'Could not open the stream. If it happens with every video, allow FFmpeg (ffmpeg.exe, beside the app) in the firewall or antivirus of this PC.': 'تعذّر فتح البث. إذا تكرّر ذلك مع كل فيديو فاسمح لـ FFmpeg (ملف ffmpeg.exe بجانب التطبيق) في جدار الحماية أو مضاد الفيروسات على هذا الكمبيوتر.',
     'Your playlists and settings were restored from the copy on this TV': 'تمت استعادة قوائمك وإعداداتك من النسخة المحفوظة على هذا التلفزيون',
     'Continue to the next surah': 'الانتقال إلى السورة التالية', 'Text size': 'حجم الخط', 'Extra large': 'كبير جدًا', 'All surahs': 'كل السور',
-    'Repeating this verse': 'جارٍ تكرار هذه الآية', 'Repeat off': 'تم إيقاف التكرار',
+    'Repeat off': 'تم إيقاف التكرار',
     'Could not load the Quran. Check the internet connection.': 'تعذّر تحميل القرآن. تحقق من الاتصال بالإنترنت.',
     /* settings */
     'Account': 'الحساب', 'Status': 'الحالة', 'Expires': 'ينتهي', 'Days left': 'الأيام المتبقية', 'Connections': 'الاتصالات',
@@ -102,8 +113,8 @@ var I18N = (function () {
     'Video previews in the banner': 'معاينة الفيديو في البانر', 'Off (pictures only)': 'إيقاف (صور فقط)',
     'Live TV stream type': 'نوع بث القنوات المباشرة', 'Play (Space)': 'تشغيل (مسافة)', 'Pause (Space)': 'إيقاف مؤقت (مسافة)', 'Back 10 seconds (◀)': 'رجوع 10 ثوانٍ (◀)', 'Forward 10 seconds (▶)': 'تقديم 10 ثوانٍ (▶)', 'Mute': 'كتم الصوت', 'Previous channel': 'القناة السابقة', 'Next channel': 'القناة التالية', 'Channel list': 'قائمة القنوات', 'Favourite': 'المفضلة', 'Audio, subtitles and more': 'الصوت والترجمة والمزيد', 'Back': 'رجوع', 'Full screen': 'ملء الشاشة', 'On (F11, Esc to leave)': 'تشغيل (F11، و Esc للخروج)', 'Off (F11)': 'إيقاف (F11)', 'The stream stopped. Reconnecting…': 'توقف البث. جارٍ إعادة الاتصال…', 'The stream did not start': 'لم يبدأ البث', 'Stalker portal (MAC)': 'بوابة Stalker (MAC)', 'Portal address': 'عنوان البوابة', 'MAC address': 'عنوان MAC', 'Enter the portal address and the MAC address your provider registered for you.': 'أدخل عنوان البوابة وعنوان MAC الذي سجّله لك المزوّد.', "On this TV, Stalker portals work through Mdluex IPTV Server: add the portal (address and MAC) in the server's admin page, then add your server here under \"My home server\".": 'على هذه الشاشة تعمل بوابات Stalker عبر Mdluex IPTV Server: أضف البوابة (العنوان وعنوان MAC) في صفحة إدارة السيرفر، ثم أضف السيرفر هنا من «سيرفري المنزلي».', 'On this TV, Stalker portals work through Mdluex IPTV Server.': 'على هذه الشاشة تعمل بوابات Stalker عبر Mdluex IPTV Server.', 'The MAC address should look like 00:1A:79:12:34:56.': 'يجب أن يكون عنوان MAC بهذا الشكل 00:1A:79:12:34:56.', 'The portal did not accept this MAC address.': 'البوابة لم تقبل عنوان MAC هذا.', 'The portal says this device is blocked or not activated.': 'البوابة تقول إن هذا الجهاز محظور أو غير مفعّل.', 'The portal did not give a play address.': 'البوابة لم تُرسل عنوان التشغيل.', 'Reload lists and details': 'إعادة تحميل القوائم والتفاصيل', 'Lists will load fresh from the server': 'سيتم تحميل القوائم من جديد من السيرفر', 'Checking the available qualities…': 'جارٍ التحقق من الجودات المتاحة…', 'This video comes in one quality only': 'هذا الفيديو متاح بجودة واحدة فقط', 'Audio {0}': 'الصوت {0}', 'Fix audio / picture sync': 'إصلاح تزامن الصوت والصورة', 'Audio and picture lined up again': 'تمت مزامنة الصوت والصورة من جديد', 'Quality': 'الجودة', 'Auto (best for your connection)': 'تلقائي (الأفضل لسرعة اتصالك)', 'Quality: {0}': 'الجودة: {0}', 'Auto': 'تلقائي', 'Video quality': 'جودة الفيديو', 'Up to {0}': 'حتى {0}', 'Lower quality uses less internet (for videos that offer several qualities)': 'الجودة الأقل تستهلك إنترنت أقل (للفيديوهات التي تتوفر بأكثر من جودة)', 'Try HLS if channels freeze or fail': 'جرّب HLS إذا توقفت القنوات أو لم تعمل',
     'Parental control': 'الرقابة الأبوية', 'Lock adult categories': 'قفل أقسام الكبار', 'Hide 18+ and adult content': 'إخفاء محتوى +18 والكبار',
-    'Move with arrows': 'تحريك بالأسهم', 'Ad: your video starts right after it': 'إعلان: سيبدأ الفيديو مباشرة بعده', 'This channel': 'هذه القناة', 'Previous video': 'الفيديو السابق', 'Watch the trailer': 'مشاهدة الإعلان', 'Next: S{0}:E{1}': 'التالي: م{0}:ح{1}', 'Recent problems': 'مشاكل حديثة', 'Arrange categories': 'ترتيب الأقسام', 'This category': 'هذا القسم', 'Sort all categories': 'ترتيب كل الأقسام', 'A to Z': 'من أ إلى ي', 'Z to A': 'من ي إلى أ', 'Most titles first': 'الأكثر عناوين أولًا', "Provider's order": 'ترتيب السيرفر', 'Categories sorted': 'تم ترتيب الأقسام', 'Counting titles…': 'جارٍ عدّ العناوين…', '{0} noted': 'تم تسجيل {0}', 'Clear the list': 'مسح القائمة', 'Trending this week': 'الأكثر رواجًا هذا الأسبوع', 'Top on {0}': 'الأفضل على {0}', 'None of these titles are in your playlist.': 'لا يوجد أي من هذه العناوين في قائمتك.', 'Trailer: {0}': 'إعلان: {0}', '360p · no ads': '360p · بدون إعلانات', 'HD · YouTube player (ads hidden)': 'HD · مشغل يوتيوب (الإعلانات مخفية)', 'YouTube without ads (360p)': 'يوتيوب بدون إعلانات (360p)', 'Next video': 'الفيديو التالي', 'Next / previous video': 'الفيديو التالي / السابق', 'Next video in {0}s': 'الفيديو التالي خلال {0} ث', 'Auto-play next YouTube video': 'تشغيل فيديو يوتيوب التالي تلقائيًا', 'Play next video': 'تشغيل الفيديو التالي', 'Autoplay channel videos': 'تشغيل فيديوهات القناة تلقائيًا', 'That was the last video of this channel': 'كان هذا آخر فيديو في القناة', 'No next video from this channel': 'لا يوجد فيديو تالٍ في هذه القناة', 'Next: {0}': 'التالي: {0}', "Autoplay on: the channel's next video plays when this one ends": 'التشغيل التلقائي مفعّل: يبدأ فيديو القناة التالي عند انتهاء هذا', 'Autoplay off': 'التشغيل التلقائي متوقف', 'Move to top': 'نقل إلى الأعلى', 'Move up': 'تحريك لأعلى', 'Move down': 'تحريك لأسفل',
-    'Move to bottom': 'نقل إلى الأسفل', 'Reset category order': 'إعادة ترتيب الأقسام الأصلي', 'Category order reset': 'تمت إعادة الترتيب الأصلي',
+    'Move with arrows': 'تحريك بالأسهم', 'This channel': 'هذه القناة', 'Previous video': 'الفيديو السابق', 'Watch the trailer': 'مشاهدة الإعلان', 'Next: S{0}:E{1}': 'التالي: م{0}:ح{1}', 'Recent problems': 'مشاكل حديثة', 'Arrange categories': 'ترتيب الأقسام', 'This category': 'هذا القسم', 'Sort all categories': 'ترتيب كل الأقسام', 'A to Z': 'من أ إلى ي', 'Z to A': 'من ي إلى أ', 'Most titles first': 'الأكثر عناوين أولًا', "Provider's order": 'ترتيب السيرفر', 'Categories sorted': 'تم ترتيب الأقسام', 'Counting titles…': 'جارٍ عدّ العناوين…', '{0} noted': 'تم تسجيل {0}', 'Clear the list': 'مسح القائمة', 'Trending this week': 'الأكثر رواجًا هذا الأسبوع', 'Top on {0}': 'الأفضل على {0}', 'None of these titles are in your playlist.': 'لا يوجد أي من هذه العناوين في قائمتك.', 'Trailer: {0}': 'إعلان: {0}', 'HD · YouTube player (ads hidden)': 'HD · مشغل يوتيوب (الإعلانات مخفية)', 'YouTube without ads (360p)': 'يوتيوب بدون إعلانات (360p)', 'Next video': 'الفيديو التالي', 'Next / previous video': 'الفيديو التالي / السابق', 'Next video in {0}s': 'الفيديو التالي خلال {0} ث', 'Auto-play next YouTube video': 'تشغيل فيديو يوتيوب التالي تلقائيًا', 'Move to top': 'نقل إلى الأعلى', 'Move up': 'تحريك لأعلى', 'Move down': 'تحريك لأسفل',
+    'Move to bottom': 'نقل إلى الأسفل', 'Category order reset': 'تمت إعادة الترتيب الأصلي',
     'Move with ▲ ▼, then press OK': 'حرّك بـ ▲ ▼ ثم اضغط OK', 'Category order saved': 'تم حفظ ترتيب الأقسام',
     'Adult and 18+ categories and titles are hidden': 'تم إخفاء أقسام وعناوين الكبار و+18',
     'Adult and 18+ content is shown again': 'تم إظهار محتوى الكبار و+18 مرة أخرى',
@@ -122,7 +133,7 @@ var I18N = (function () {
     'Website': 'الموقع الرسمي', 'Mdluex IPTV is only a player with no content of its own. Use it only with content you have the right to watch.': 'Mdluex IPTV مجرد مشغّل بدون أي محتوى خاص به. استخدمه فقط مع محتوى يحق لك مشاهدته.', 'IPTV provider': 'مزوّد IPTV', 'My home server': 'سيرفري المنزلي',
     'Your own Mdluex IPTV Server on this network: press Find my server, then type one of its accounts.': 'سيرفر Mdluex IPTV الخاص بك على هذه الشبكة: اضغط «ابحث عن السيرفر» ثم اكتب أحد حساباته.',
     "Check the server address and your internet connection. If it still fails, the provider’s server may be down — try again later or ask your provider.": 'تحقّق من عنوان السيرفر ومن اتصالك بالإنترنت. إن استمرت المشكلة فقد يكون سيرفر المزوّد متوقفًا — حاول لاحقًا أو تواصل مع المزوّد.', 'No internet connection – waiting for it to come back…': 'لا يوجد اتصال بالإنترنت – في انتظار عودته…', 'Back online': 'عاد الاتصال بالإنترنت', 'Subtitle style': 'شكل الترجمة', 'Font': 'الخط', 'Size': 'الحجم', 'Standard': 'العادي', 'Tajawal (bold, outlined)': 'تجوال (عريض بإطار)',
-    'Naskh (classic, boxed)': 'نسخ (كلاسيكي بخلفية)', 'Medium': 'متوسط', 'Reconnecting… ({0} of 3)': 'جارٍ إعادة الاتصال… ({0} من 3)', 'Loading…': 'جارٍ التحميل…', 'Loading the Quran…': 'جارٍ تحميل القرآن الكريم…', 'Loading the surah…': 'جارٍ تحميل السورة…', 'Important': 'مهم', 'Legal notice': 'إخلاء المسؤولية', 'Only a player – no content included': 'مشغّل فقط – بدون أي محتوى',
+    'Naskh (classic, boxed)': 'نسخ (كلاسيكي بخلفية)', 'Medium': 'متوسط', 'Reconnecting… ({0} of 3)': 'جارٍ إعادة الاتصال… ({0} من 3)', 'Loading…': 'جارٍ التحميل…', 'Loading the Quran…': 'جارٍ تحميل القرآن الكريم…', 'Important': 'مهم', 'Legal notice': 'إخلاء المسؤولية', 'Only a player – no content included': 'مشغّل فقط – بدون أي محتوى',
     'Mdluex IPTV is only a player. It includes no channels, movies or series, and does not provide hacked, pirated or any illegal content. You are responsible for what you watch and for having the right to it; any misuse is not the responsibility of the app or its author.': 'Mdluex IPTV مجرد مشغّل. لا يحتوي على أي قنوات أو أفلام أو مسلسلات، ولا يوفّر أي محتوى مقرصن أو مخترق أو غير قانوني. أنت المسؤول عمّا تشاهده وعن امتلاكك حق مشاهدته، وأي إساءة استخدام ليست مسؤولية التطبيق أو مطوّره.',
     'Mdluex IPTV is only a media player. It does not provide, host, sell or include any channels, movies, series, playlists or other content, and it is not connected to any IPTV provider.': 'Mdluex IPTV مجرد مشغّل وسائط. لا يوفّر ولا يستضيف ولا يبيع ولا يتضمّن أي قنوات أو أفلام أو مسلسلات أو قوائم تشغيل أو أي محتوى آخر، وليس تابعًا لأي مزوّد IPTV.',
     'It does not provide hacked, pirated, cracked or otherwise illegal content, and it must not be used to watch such content.': 'لا يوفّر أي محتوى مخترق أو مقرصن أو مكسور الحماية أو غير قانوني بأي شكل، ولا يجوز استخدامه لمشاهدة مثل هذا المحتوى.',
@@ -144,10 +155,10 @@ var I18N = (function () {
     'Language': 'اللغة', 'Automatic (TV language)': 'تلقائي (لغة الشاشة)', 'English': 'English', 'العربية': 'العربية',
     /* player */
     'Play / Pause': 'تشغيل / إيقاف مؤقت', 'Seek': 'تقديم / ترجيع', 'Audio · Subtitles · More': 'الصوت · الترجمة · المزيد',
-    'Blue: Next episode': 'الأزرق: الحلقة التالية', 'Change channel': 'تغيير القناة', 'Channel list': 'قائمة القنوات', 'Info': 'معلومات',
+    'Change channel': 'تغيير القناة', 'Channel list': 'قائمة القنوات', 'Info': 'معلومات',
     'Now: {0}': 'الآن: {0}', '{0}  Next: {1}': '{0}  التالي: {1}', 'LIVE': 'مباشر', 'Playback problem': 'مشكلة في التشغيل',
     'Switch to {0}': 'التبديل إلى {0}', 'Next episode in {0}s': 'الحلقة التالية خلال {0} ث', 'Up next': 'التالي',
-    'Play now': 'تشغيل الآن', 'Audio': 'الصوت', 'Subtitles': 'الترجمة', 'Picture': 'الصورة', 'Fit to screen': 'ملاءمة الشاشة',
+    'Audio': 'الصوت', 'Subtitles': 'الترجمة', 'Picture': 'الصورة', 'Fit to screen': 'ملاءمة الشاشة',
     'Stretch': 'تمديد', 'Original aspect': 'الأبعاد الأصلية', 'More': 'المزيد', 'Sleep timer': 'مؤقّت النوم',
     'Restart from beginning': 'إعادة من البداية', 'Next episode': 'الحلقة التالية', 'Audio: {0}': 'الصوت: {0}',
     'Subtitles: {0}': 'الترجمة: {0}', '{0} minutes': '{0} دقيقة', 'Sleep timer: playback stopped': 'مؤقّت النوم: تم إيقاف التشغيل',
@@ -170,13 +181,16 @@ var I18N = (function () {
     'Live TV, movies and series need an IPTV playlist. Mdluex Channel works without one.': 'القنوات المباشرة والأفلام والمسلسلات تحتاج قائمة IPTV. قناة Mdluex تعمل بدونها.',
     'All Channels': 'كل القنوات', 'Favorite Channels': 'القنوات المفضلة', 'Favorites': 'المفضلة', 'Recently Watched': 'شاهدتها مؤخرًا',
     'All your connections are in use. If streams fail, close the app on your other devices.': 'كل اتصالاتك مستخدمة. إذا لم يعمل البث، أغلق التطبيق على أجهزتك الأخرى.',
-    'Continue watching': 'متابعة المشاهدة', 'Recently added': 'أضيف حديثًا', 'Mdluex Industries · YouTube': 'Mdluex Industries · يوتيوب',
+    'Continue watching': 'متابعة المشاهدة', 'Recently added': 'أضيف حديثًا', 
     'Current PIN': 'الرقم السري الحالي', 'Repeat new PIN': 'أعد إدخال الرقم السري الجديد', 'Start from the beginning': 'من البداية',
     'Enter the Xtream login your IPTV provider gave you. Press OK on a box to type.': 'أدخل بيانات Xtream التي أعطاها لك مزوّد الـ IPTV. اضغط OK على أي خانة للكتابة.',
     'Press Save again to keep it anyway.': 'اضغط حفظ مرة أخرى للإبقاء عليها على أي حال.', 'Test connection': 'اختبار الاتصال',
     'The server rejected this username or password.': 'رفض السيرفر اسم المستخدم أو كلمة المرور.',
     'This series has no episodes yet.': 'هذا المسلسل لا يحتوي على حلقات بعد.',
-    'Type at least 2 letters. Press OK on the box to open the keyboard.': 'اكتب حرفين على الأقل. اضغط OK على الخانة لفتح لوحة المفاتيح.',
+    'What would you like to watch?': 'ماذا تريد أن تشاهد؟',
+    'Type at least 2 letters of a channel, a movie, a series, an actor or a surah.': 'اكتب حرفين على الأقل من اسم قناة أو فيلم أو مسلسل أو ممثل أو سورة.',
+    'Recent searches': 'عمليات البحث الأخيرة', 'Searching…': 'جارٍ البحث…', '{0} found, the closest {1} shown': 'تم العثور على {0}، وهذه أقرب {1}',
+    'Check the spelling, or try fewer letters.': 'تأكد من الكتابة أو جرّب حروفًا أقل.',
     '{0} min': '{0} دقيقة', '✓ Watched': '✓ تمت المشاهدة', 'HLS (m3u8)': 'HLS (m3u8)', 'MPEG-TS (ts)': 'MPEG-TS (ts)',
     '🔒 Locked. Press OK on the category and enter your PIN.': '🔒 مقفل. اضغط OK على القسم وأدخل الرقم السري.',
     '🔒 This category is locked. Press OK on it and enter your PIN.': '🔒 هذا القسم مقفل. اضغط OK عليه وأدخل الرقم السري.',
@@ -238,6 +252,13 @@ var I18N = (function () {
     if (n >= 3 && n <= 10) return n + ' حلقات';
     return n + ' حلقة';
   }
+  function seasons(n) {
+    if (lang !== 'ar') return n + (n === 1 ? ' Season' : ' Seasons');
+    if (n === 1) return 'موسم واحد';
+    if (n === 2) return 'موسمان';
+    if (n >= 3 && n <= 10) return n + ' مواسم';
+    return n + ' موسمًا';
+  }
   function month(i) { return (lang === 'ar' ? MONTHS_AR : MONTHS_EN)[i]; }
 
   var html = document.documentElement;
@@ -246,6 +267,6 @@ var I18N = (function () {
   html.className += ' lang-' + lang;
   try { var simSub = document.querySelector('#sim-player .sim-sub'); if (simSub) simSub.textContent = t('Demo playback'); } catch (e) {}
 
-  return { lang: lang, pref: pref, rtl: lang === 'ar', t: t, days: days, episodes: episodes, month: month };
+  return { lang: lang, pref: pref, rtl: lang === 'ar', t: t, days: days, episodes: episodes, seasons: seasons, month: month };
 })();
 var T = I18N.t;

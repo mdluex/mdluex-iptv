@@ -789,7 +789,7 @@ var PlayerUI = (function () {
     return true;
   }
   function toggleLiveFav() {
-    var on = Store.toggleFav('live', { id: S.channel.id, name: S.channel.name, icon: S.channel.icon, num: S.channel.num });
+    var on = Store.toggleFav('live', Api.tag({ id: S.channel.id, name: S.channel.name, icon: S.channel.icon, num: S.channel.num }, S.channel, App.api, 'live'));
     App.toast(on ? 'Added to favorites' : 'Removed from favorites');
   }
   /* remotes without colored buttons: favorite and the channel list from one menu */
@@ -886,7 +886,7 @@ var PlayerUI = (function () {
     if (S.kind === 'live') {
       var ch = S.channel;
       S.url = api.liveUrl({ stream_id: ch.id }, curLiveFmt());
-      Store.pushRecentChannel({ id: ch.id, name: ch.name, icon: ch.icon, num: ch.num });
+      Store.pushRecentChannel(Api.tag({ id: ch.id, name: ch.name, icon: ch.icon, num: ch.num }, ch, api, 'live'));
       buildLiveOsd(null); showOsd(5000);
       api.shortEpg(ch.id).then(function (epg) {
         if (!S || S.channel !== ch) return;
@@ -924,13 +924,13 @@ var PlayerUI = (function () {
       if (Store.settings().hideAdult) { exit(); App.toast('This title is 18+ and is hidden by your settings', 5000); }
       else App.toast('Not safe to watch with family or children: this may contain adult or 18+ content.', 7000);
     }
-    if (Api.isAdult(item, null, App.api)) { setTimeout(act, 600); return; }
+    if (Api.isAdult(item, null, App.api, /^movie:/.test(key) ? 'vod' : 'series')) { setTimeout(act, 600); return; }
     if (infoP) infoP.then(function (info) { if (Api.isAdult(null, info)) act(); }, function () {});
   }
   function playMovie(m, startMs) {
     var api = App.api;
     common({ kind: 'movie', title: m.name, key: 'movie:' + m.id, url: api.movieUrl(m.id, m.ext), durationHint: m.dur || 0,
-      meta: { type: 'movie', id: m.id, title: m.name, poster: m.icon, ext: m.ext } });
+      meta: Api.tag({ type: 'movie', id: m.id, title: m.name, poster: m.icon, ext: m.ext }, m, api, 'vod') });
     startStream(startMs);
     adultNotice(m, Promise.resolve().then(function () { return api.vodInfo ? api.vodInfo(m.id) : null; }).then(function (d) { return d && d.info; }), 'movie:' + m.id);
   }
@@ -948,8 +948,8 @@ var PlayerUI = (function () {
     common({ kind: 'episode', ctx: ctx, title: title, sub: T('S{0}:E{1}', f.cur.season, e.episode_num || '') + ' · ' + (e.title || ''),
       key: 'episode:' + e.id, url: api.episodeUrl(e.id, e.container_extension), durationHint: ei.duration_secs ? ei.duration_secs * 1000 : 0,
       nextEp: f.next, prevEp: f.prev, nextShown: false,
-      meta: { type: 'episode', id: e.id, title: e.title, seriesId: ctx.series.id, seriesName: title, season: f.cur.season, epNum: e.episode_num,
-        poster: ctx.series.icon, thumb: ei.movie_image || ctx.series.icon, backdrop: ctx.backdrop, ext: e.container_extension } });
+      meta: Api.tag({ type: 'episode', id: e.id, title: e.title, seriesId: ctx.series.id, seriesName: title, season: f.cur.season, epNum: e.episode_num,
+        poster: ctx.series.icon, thumb: ei.movie_image || ctx.series.icon, backdrop: ctx.backdrop, ext: e.container_extension }, ctx.series, api, 'series') });
     startStream(startMs);
     adultNotice(ctx.series, Promise.resolve(ctx.info && ctx.info.info), 'episode:' + e.id);
   }

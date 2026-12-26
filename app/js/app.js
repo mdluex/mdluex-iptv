@@ -226,7 +226,8 @@ var App = (function () {
           var el = h('div', { class: 'menu-item' + (it.checked ? ' checked' : '') }, [h('span', { text: T(it.label), dir: 'auto' }), it.value ? h('span', { class: 'v', text: T(it.value), dir: 'auto' }) : null]);
           Focus.make(el, function () { m.close(it); if (it.onSelect) it.onSelect(it); });
           if (opts && opts.search) searchableItems.push({ el: el, label: String(it.label || '').toLocaleLowerCase() });
-          if (it.checked && !firstChecked) { firstChecked = el; el.setAttribute('data-autofocus', '1'); }
+          // (focus: the line a menu opens on, e.g. the switch just used)
+          if ((it.checked || it.focus) && !firstChecked) { firstChecked = el; el.setAttribute('data-autofocus', '1'); }
           list.appendChild(el);
         });
         if (opts && opts.search) {
@@ -282,7 +283,7 @@ var App = (function () {
   var ADULT = /(adult|xxx|18\+|\+18|porn|sex|for adults|للكبار)/i;
   function isLocked(cat) {
     if (!cat) return false;
-    var locked = Store.settings().lockAdult && ADULT.test(cat.category_name || '');
+    var locked = Store.settings().lockAdult && (ADULT.test(cat.category_name || '') || Api.isAdultCat(cat.category_name));
     return locked && !unlocked[cat.category_id];
   }
   function unlockCategory(cat) {
@@ -459,7 +460,8 @@ var App = (function () {
   }
   function focusView() {
     var v = document.getElementById('view');
-    var mem = currentView && currentView._lastFocus;
+    var was = Focus.beforeMenu, mem = currentView && currentView._lastFocus;
+    if (was && v.contains(was)) return was;   // the menu was only looked at: back to the same title
     if (mem && mem.isConnected && v.contains(mem)) return mem;
     return v.querySelector('.focusable[data-autofocus]') || v.querySelector('.focusable');
   }
@@ -492,6 +494,8 @@ var App = (function () {
     if (window.Cache && Cache.lazyReset) Cache.lazyReset();   // the old screen's pictures are let go
     main.innerHTML = '';
     document.getElementById('page-title').textContent = T(v.title || '');
+    // a screen with a title scrolls under it; Home and the title pages have their picture up there instead
+    document.getElementById('topbar').classList.toggle('titled', !!v.title);
     setHints([]);
     var nav = typeof v.nav === 'function' ? v.nav(entry.params) : v.nav;
     if (nav) setActiveNav(nav);
@@ -505,15 +509,20 @@ var App = (function () {
       if (f) Focus.set(f); else openSidebar();
     };
     if (p && p.then) {
-      // a screen still waiting for its data after a moment shows the loading animation (unless it shows its own)
+      // a screen still waiting for its data after a moment shows the loading animation (unless it shows its own, or
+      // has something to use already: a film's page with its Play button)
       var ld = null, lt = setTimeout(function () {
-        if (currentView.params === entry.params && !main.querySelector('.loader')) { ld = loader('Loading…'); ld.classList.add('view-loader'); main.appendChild(ld); }
+        if (currentView.params === entry.params && !main.querySelector('.loader, .hero-wait, .focusable')) { ld = loader('Loading…'); ld.classList.add('view-loader'); main.appendChild(ld); }
       }, 350);
       var unload = function () { clearTimeout(lt); if (ld && ld.parentNode) ld.parentNode.removeChild(ld); };
       // (a screen already left when its data arrives must not move the focus or put its error on the next screen)
       var mine = currentView;
-      p.then(function () { unload(); if (currentView === mine) focusIt(); },
-        function (e) { unload(); if (currentView === mine) { showError(main, e); openSidebar(); } });
+      p.then(function () {
+        unload();
+        // (already on something of this screen: a button that was there from the start, or where the viewer went)
+        var c = Focus.current;
+        if (currentView === mine && (Focus.hasLayer() || (opts && opts.restoreKey) || !c || !c.isConnected || !main.contains(c))) focusIt();
+      }, function (e) { unload(); if (currentView === mine) showError(main, e); });
     } else focusIt();
   }
   function back() {
@@ -554,13 +563,23 @@ var App = (function () {
     main.appendChild(box);
     Focus.first(main);
   }
-  function setHints(list) {
-    var bar = document.getElementById('hintbar');
-    bar.innerHTML = '';
-    list.forEach(function (hn) {
-      bar.appendChild(h('div', { class: 'hint' }, [h('span', { class: 'key ' + (hn.cls || ''), text: hn.key }), h('span', { text: T(hn.label) })]));
-    });
+  /* The buttons' names at the bottom of the screen. A hint can be there for some items only (when: function (item)),
+     and its text can depend on the item (label: function (item)). */
+  var hints = [], hintsKey = '';
+  function setHints(list) { hints = list || []; drawHints(); }
+  function drawHints() {
+    var bar = document.getElementById('hintbar'), c = Focus.current;
+    if (!bar || (c && Focus.hasLayer())) return;                 // (under a pop-up they stay as they are)
+    if (c && !c.isConnected) c = null;
+    var on = hints.filter(function (x) { return !x.when || (c && x.when(c)); })
+      .map(function (x) { return { key: x.key, cls: x.cls || '', label: T(typeof x.label === 'function' ? x.label(c) : x.label) }; });
+    var key = on.map(function (x) { return x.key + ' ' + x.label; }).join('|');
+    if (key === hintsKey && (bar.firstChild || !key)) return;
+    hintsKey = key; bar.innerHTML = '';
+    bar.classList.toggle('none', !on.length);
+    on.forEach(function (x) { bar.appendChild(h('div', { class: 'hint' }, [h('span', { class: 'key ' + x.cls, text: x.key }), h('span', { text: x.label })])); });
   }
+  Focus.onChange = drawHints;
 
   /* ---------- account / expiry ---------- */
   function describeAccount() {
@@ -824,7 +843,7 @@ var App = (function () {
   return {
     start: start, applyTextSize: applyTextSize, go: go, back: back, views: views, toast: toast, modal: modal, confirm: confirm, menu: menu,
     pinPrompt: pinPrompt, checkPin: checkPin, isLocked: isLocked, unlockCategory: unlockCategory,
-    addKeyHandler: addKeyHandler, removeKeyHandler: removeKeyHandler, isBack: isBack, setHints: setHints,
+    addKeyHandler: addKeyHandler, removeKeyHandler: removeKeyHandler, isBack: isBack, setHints: setHints, drawHints: drawHints,
     openSidebar: openSidebar, closeSidebar: closeSidebar, focusView: focusView,
     usePlaylist: usePlaylist, refreshAccount: refreshAccount, describeAccount: describeAccount, renderAccountChip: renderAccountChip,
     showError: showError, refresh: refresh, remember: remember, key: injectKey,

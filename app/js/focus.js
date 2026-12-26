@@ -38,9 +38,11 @@ var Focus = (function () {
     return out;
   }
 
+  var beforeMenu = null;   // where the viewer was when the side menu opened: leaving the menu goes back there
   function set(el, opts) {
     if (!el) return;
     if (current && current !== el) {
+      if (el.closest('#sidebar') && !current.closest('#sidebar')) beforeMenu = current;
       current.classList.remove('focused');
       if (current._onBlur) current._onBlur(current);
     }
@@ -57,12 +59,13 @@ var Focus = (function () {
       var from = rowsBox ? rowsBox.scrollTop : 0;
       try { el.scrollIntoView({ block: 'nearest', inline: 'nearest' }); } catch (e) { el.scrollIntoView(false); }
       if (rowsBox && rowEl) { rowsBox.scrollTop = from; glide(rowsBox, Math.max(0, rowEl.offsetTop - 6)); }
-      else clearOfHints(el);
+      else { clearOfHints(el); clearOfTitle(el, rowEl); }
       // back on the first item of a scrolling page: show the page from the very top (headings included)
       var page = el.closest('.scroll-y');
       if (page && !rowsBox && page.querySelector('.focusable') === el) page.scrollTop = 0;
     }
     if (el._onFocus) el._onFocus(el);
+    if (api.onChange) api.onChange(el);
   }
 
   /* A list page (Settings): the page stays still and the highlight moves, like the side menu. Only when the
@@ -71,11 +74,15 @@ var Focus = (function () {
   function pageTo(page, el) {
     var pr = page.getBoundingClientRect(), r = el.getBoundingClientRect();
     if (!pr.height) return;
-    var k = page.offsetHeight / pr.height, edge = 30, keep = pr.height * 0.2;
+    var k = page.offsetHeight / pr.height, keep = pr.height * 0.2;
     if (page.querySelector('.focusable') === el) { page.scrollTop = 0; return; }
-    if (r.bottom > pr.bottom - edge) page.scrollTop += (r.top - pr.top - keep) * k;
-    else if (r.top < pr.top + edge) page.scrollTop -= (pr.bottom - r.bottom - keep) * k;
+    // (the screen's title lies over the top of the page and the hints over its bottom: nothing may stop under them)
+    var top = Math.max(pr.top + 30 / k, edgeOf('topbar', 'bottom', pr.top)), low = Math.min(pr.bottom - 30 / k, edgeOf('hintbar', 'top', pr.bottom));
+    if (r.bottom > low) page.scrollTop += (r.top - pr.top - keep) * k;
+    else if (r.top < top) page.scrollTop -= (pr.bottom - r.bottom - keep) * k;
   }
+
+  function edgeOf(id, side, none) { var el = document.getElementById(id); return el && el.offsetHeight ? el.getBoundingClientRect()[side] : none; }
 
   /* scroll a box to a place over a fifth of a second; at once when keys come fast (a held key must not lag behind) */
   var glideRaf = 0, glideAt = 0, glideT = 0;
@@ -96,6 +103,14 @@ var Focus = (function () {
     // (frames can stop coming, when the app is not in front: the list must still end up in its place)
     clearTimeout(glideT);
     glideT = setTimeout(function () { if (!done) { done = true; if (glideRaf) { cancelAnimationFrame(glideRaf); glideRaf = 0; } box.scrollTop = to; } }, 450);
+  }
+  /* Nor under the screen's title at the top: a card's row comes down with its own heading in sight. */
+  function clearOfTitle(el, rowEl) {
+    var tb = document.getElementById('topbar'), st = document.getElementById('stage'), box = el.closest('#view .scroll-y');
+    if (!box || !st || !tb || !tb.offsetHeight || !(rowEl || tb.classList.contains('titled'))) return;
+    var k = st.getBoundingClientRect().width / (st.offsetWidth || 1) || 1;
+    var over = tb.getBoundingClientRect().bottom + (rowEl ? 6 : 24) * k - (rowEl || el).getBoundingClientRect().top;
+    if (over > 0) box.scrollTop -= over / k;
   }
   /* The focused item never sits under the hint bar at the bottom of the screen (the last card of a list was cut by
      it): the list is moved up a little more when it does. */
@@ -147,7 +162,9 @@ var Focus = (function () {
     var best = z ? pick(cur, (near(z) || candidates(z)).filter(function (e) { return e !== current && zoneOf(e) === z; }), dir) : null;
     if (!best) {
       // (when the current item has no zone, e.g. a form in a pop-up, every other item is a candidate)
-      best = pick(cur, candidates(r, z).filter(function (e) { return e !== current && (!z || zoneOf(e) !== z); }), dir);
+      // (▲ ▼ stay in the side menu or in the page: at the end of a page they used to open the menu)
+      var menu = dir === 'up' || dir === 'down' ? document.getElementById('sidebar') : null, inMenu = !!menu && menu.contains(current);
+      best = pick(cur, candidates(r, z).filter(function (e) { return e !== current && (!z || zoneOf(e) !== z) && (!menu || menu.contains(e) === inMenu); }), dir);
       if (best) best = restoreZone(zoneOf(best), best);
     }
     if (best) { set(best); return true; }
@@ -185,10 +202,13 @@ var Focus = (function () {
     return el;
   }
 
-  return {
+  var api = {
+    onChange: null,          // told about every item that gets the focus (the hints at the bottom follow it)
     set: set, move: move, first: first, select: select, make: make, restoreZone: restoreZone,
     pushLayer: pushLayer, popLayer: popLayer, root: root,
     get current() { return current; },
+    get beforeMenu() { return visible(beforeMenu) ? beforeMenu : null; },
     hasLayer: function () { return layers.length > 0; }
   };
+  return api;
 })();

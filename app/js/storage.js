@@ -135,6 +135,39 @@ var Store = (function () {
   }
   function clearRecent() { del('recent_' + pid()); }
 
+  /* What was watched or kept before the app noted a title's category: the ones of 18+ categories (ids: title id ->
+     category) are marked now, so the PIN covers them too. kind: 'live', 'vod' or 'series'. */
+  function markAdult(kind, ids) {
+    function mark(x, id) { if (!x || x.adult || ids[id] == null) return false; x.cat = ids[id]; x.adult = 1; return true; }
+    var f = favs(), type = kind === 'vod' ? 'movie' : kind, n = 0;
+    f[type].forEach(function (x) { if (mark(x, x.id)) n++; });
+    if (n) set('favs_' + pid(), f);
+    if (kind === 'live') {
+      var r = recentChannels(), m = 0;
+      r.forEach(function (x) { if (mark(x, x.id)) m++; });
+      if (m) set('recent_' + pid(), r);
+      return;
+    }
+    var all = progressAll(), p = 0;
+    Object.keys(all).forEach(function (k) {
+      var x = all[k];
+      if (kind === 'vod' ? x.type === 'movie' && mark(x, x.id) : x.type === 'episode' && mark(x, x.seriesId)) p++;
+    });
+    if (p) set('progress_' + pid(), all);
+  }
+
+  /* ---- what was searched for, newest first (typing with a remote is slow: one press brings it back) ---- */
+  function searches() { return get('searches', []); }
+  function addSearch(q) {
+    q = String(q || '').trim().slice(0, 60);
+    if (q.length < 2) return;
+    var low = q.toLowerCase();
+    // the same words again, or the beginning of them typed a moment ago, are replaced
+    var rest = searches().filter(function (s) { return low.indexOf(s.toLowerCase()) !== 0; });
+    set('searches', [q].concat(rest).slice(0, 10));
+  }
+  function clearSearches() { del('searches'); }
+
   /* ---- audio / subtitle / picture choice per movie or series ---- */
   function trackPref(key) { return get('tracks_' + pid(), {})[key] || null; }
   function setTrackPref(key, v) {
@@ -155,7 +188,8 @@ var Store = (function () {
     progress: progress, saveProgress: saveProgress, removeProgress: removeProgress, continueWatching: continueWatching, hideFromContinue: hideFromContinue,
     lastEpisodeOf: lastEpisodeOf, isWatched: isWatched, inProgress: inProgress, clearProgress: clearProgress,
     favs: favs, isFav: isFav, toggleFav: toggleFav,
-    recentChannels: recentChannels, pushRecentChannel: pushRecentChannel, clearRecent: clearRecent,
+    recentChannels: recentChannels, pushRecentChannel: pushRecentChannel, clearRecent: clearRecent, markAdult: markAdult,
+    searches: searches, addSearch: addSearch, clearSearches: clearSearches,
     trackPref: trackPref, setTrackPref: setTrackPref,
     accountCache: accountCache, saveAccountCache: saveAccountCache
   };

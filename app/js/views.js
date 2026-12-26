@@ -26,7 +26,29 @@
   function placeholder(t) { return h('span', { class: 'ini', text: initials(t), dir: 'auto' }); }
   /* inside a list that is still empty (search, a category, a channel list): the loader takes its own area */
   function spinner(text) { var l = loader(text || 'Loading…'); l.className += ' in-flow'; return l; }
+  /* a whole screen still waiting: the loader sits in its middle */
+  function pageSpinner(text) { return loader(text || 'Loading…'); }
   function empty(text) { return h('div', { class: 'empty', text: T(text) }); }
+  /* A screen with nothing on it yet says what goes there and offers a way on (a bare line of text left the remote with
+     nothing to press). o: { icon, title, text, buttons: [{ label, icon, fn }] } */
+  function emptyState(o) {
+    var box = h('div', { class: 'empty-state' });
+    if (o.icon) { var ic = h('div', { class: 'es-icon' }); ic.innerHTML = ICON[o.icon]; box.appendChild(ic); }
+    box.appendChild(h('h2', { text: T(o.title) }));
+    if (o.text) box.appendChild(h('p', { text: T(o.text) }));
+    if (o.buttons) box.appendChild(h('div', { class: 'btn-row', 'data-zone': 'empty' }, o.buttons.map(function (b, i) {
+      var el = h('div', { class: 'btn' + (i === 0 ? ' primary' : ''), 'data-autofocus': i === 0 ? '1' : null });
+      if (b.icon) el.innerHTML = ICON[b.icon];
+      el.appendChild(h('span', { text: T(b.label) }));
+      return Focus.make(el, b.fn);
+    })));
+    return box;
+  }
+  /* "2h 15m" */
+  function fmtLen(ms) {
+    var m = Math.round((ms || 0) / 60000), hr = Math.floor(m / 60);
+    return hr ? (m % 60 ? T('{0}h {1}m', hr, m % 60) : T('{0}h', hr)) : T('{0} min', m);
+  }
 
   function normMovie(x) { return { id: x.stream_id, cat: x.category_id, name: x.name, icon: x.stream_icon || x.cover, ext: x.container_extension, rating: x.rating, added: Number(x.added || 0), year: x.year || x.releaseDate, tmdb: x.tmdb || x.tmdb_id }; }
   function normSeries(x) {
@@ -35,12 +57,51 @@
       backdrop: bd || null, trailer: ytId(x.youtube_trailer), tmdb: x.tmdb || x.tmdb_id };
   }
   function normLive(x) { return { id: x.stream_id, name: x.name, icon: x.stream_icon, num: x.num, cat: x.category_id }; }
-  function short(item) { return { id: item.id, name: item.name, icon: item.icon, ext: item.ext, num: item.num }; }
+  function short(item, type) {
+    return Api.tag({ id: item.id, name: item.name, icon: item.icon, ext: item.ext, num: item.num }, item, App.api, type === 'movie' ? 'vod' : type);
+  }
+
+  /* The viewer's own lists (Continue Watching, recently watched, My List) keep what is from an 18+ category out of
+     sight while those are hidden, or locked and not opened with the PIN. Home used to show such a title, and play it. */
+  function inSight(list, kind) {
+    var s = Store.settings();
+    if (!s.hideAdult && !s.lockAdult) return list;
+    return list.filter(function (x) {
+      if (!Api.inAdultCat(x, App.api, kind || (x.type === 'movie' ? 'vod' : 'series'))) return true;
+      return !s.hideAdult && !App.isLocked({ category_id: String(x.cat), category_name: 'xxx' });
+    });
+  }
+  function watching() { return inSight(Store.continueWatching()); }
+  function recents() { return inSight(Store.recentChannels(), 'live'); }
+  function myList() { var f = Store.favs(); return { live: inSight(f.live, 'live'), movie: inSight(f.movie, 'vod'), series: inSight(f.series, 'series') }; }
 
   /* A colored-button hint on Samsung/LG; on remotes without colored buttons (Android TV, Fire TV)
      the same action is in the options menu instead. */
   function colorHint(key, cls, label) {
     return Platform.colorKeys ? { key: key, cls: cls, label: label } : { key: T(Platform.menuKey), label: 'Options' };
+  }
+  /* Hints that show only on the items they do something for */
+  var KIND = { mv: 'movie', sr: 'series', ch: 'live' };
+  function keyOf(el) { return (el && el.dataset && el.dataset.key) || ''; }
+  function isTitle(el) { return /^(mv|sr|ch):/.test(keyOf(el)); }
+  function isCw(el) { return keyOf(el).indexOf('cw:') === 0; }
+  function listed(el) { var m = /^(mv|sr|ch):(.+)$/.exec(keyOf(el)); return !!m && Store.isFav(KIND[m[1]], m[2]); }
+  /* what the My List button would do to an item (channels have their Favorites, as in Live TV) */
+  function listLabel(el) {
+    var ch = keyOf(el).indexOf('ch:') === 0, on = listed(el);
+    return ch ? (on ? 'Remove from Favorites' : 'Add to Favorites') : on ? 'Remove from My List' : 'Add to My List';
+  }
+  /* the yellow and red buttons on Samsung and LG; elsewhere one "Options" for both */
+  function itemHints() {
+    if (!Platform.colorKeys) return [{ key: T(Platform.menuKey), label: 'Options', when: function (el) { return isTitle(el) || isCw(el); } }];
+    return [{ key: 'Y', cls: 'yellow', label: listLabel, when: isTitle }, { key: 'R', cls: 'red', label: 'Remove from Continue Watching', when: isCw }];
+  }
+  /* the colored buttons on a card; true when the key was one of them */
+  function itemKey(e) {
+    if (e.keyCode === K.YELLOW && isTitle(Focus.current)) { toggleFavFocused(); return true; }
+    if (e.keyCode === K.RED && isCw(Focus.current)) { removeContinueFocused(); return true; }
+    if (e.keyCode === K.INFO) { itemOptions(); return true; }
+    return false;
   }
   function favHow() { return Platform.colorKeys ? 'Press the yellow button' : (Platform.fireTV ? 'Press ☰' : Platform.name === 'pc' ? 'Right-click it' : 'Hold OK'); }
 
@@ -62,7 +123,7 @@
       Cache.lazy(im, o.img, CARD_W[o.kind || 'poster'] || 360);
       c.appendChild(im);
     }
-    if (showsCaption) c.appendChild(h('div', { class: 'cap', dir: 'auto' }, [o.title || '', o.sub ? h('small', { text: o.sub }) : null]));
+    if (showsCaption) c.appendChild(h('div', { class: 'cap', dir: 'auto' }, [o.title || '', o.sub ? h('small', {}, [h('bdi', { text: o.sub })]) : null]));   // (bdi: "7 Oct 2026" keeps its order under an Arabic title)
     if (o.badge) c.appendChild(h('div', { class: 'badge', text: o.badge }));
     if (o.rating) c.appendChild(h('div', { class: 'rate' }, [h('i', { text: '★' }), ' ' + o.rating]));
     if (o.fav) c.appendChild(h('div', { class: 'fav', text: '♥' }));
@@ -209,7 +270,7 @@
     if (forceStart != null) go(forceStart); else askResume(key).then(go);
   }
   function playEntry(p) {
-    if (p.type === 'movie') return PlayerUI.playMovie({ id: p.id, name: p.title, icon: p.poster, ext: p.ext }, p.pos);
+    if (p.type === 'movie') return PlayerUI.playMovie({ id: p.id, name: p.title, icon: p.poster, ext: p.ext, cat: p.cat, adult: p.adult }, p.pos);
     if (p.type === 'yt') return PlayerUI.playYouTube({ id: p.id, title: p.title }, p.pos);
     if (p.type === 'episode') {
       // "up next": the episode after the one finished (from where it was left, if it was started)
@@ -217,19 +278,20 @@
       var at = p.upNext ? ((Store.inProgress(Store.progress('episode:' + ep.id)) && Store.progress('episode:' + ep.id).pos) || 0) : p.pos;
       App.toast(T('Loading {0}…', p.seriesName || p.title));
       return App.api.seriesInfo(p.seriesId).then(function (info) {
-        PlayerUI.playEpisode({ series: { id: p.seriesId, name: p.seriesName, icon: p.poster }, info: info, season: ep.season, epId: ep.id }, at);
+        PlayerUI.playEpisode({ series: seriesOf(p), info: info, season: ep.season, epId: ep.id }, at);
       }).catch(function (e) { App.toast(e.message); });
     }
   }
+  function seriesOf(p) { return { id: p.seriesId, name: p.seriesName, icon: p.poster, cat: p.cat, adult: p.adult }; }
   function continueCards(filter, follow) {
-    return Store.continueWatching().filter(filter || function () { return true; }).map(function (p) {
+    return watching().filter(filter || function () { return true; }).map(function (p) {
       var img = p.type === 'yt' ? Channel.thumb(p.id) : (p.thumb || p.poster);
       return card({ kind: 'wide', key: 'cw:' + p.key, title: p.type === 'episode' ? p.seriesName : p.title,
         sub: p.upNext ? T('Next: S{0}:E{1}', p.upNext.season, p.upNext.epNum || '') + (p.upNext.title ? ' · ' + p.upNext.title : '')
           : (p.type === 'episode' ? T('S{0}:E{1}', p.season, p.epNum) + ' · ' : '') + T('{0} left', fmtTime(p.dur - p.pos)),
         img: img, progress: p.upNext ? null : p.pos / p.dur,
         // a series opens its page (with the Resume / Play next button focused), so a newly added episode is seen there first
-        onSelect: function () { if (p.type === 'episode') openSeries({ id: p.seriesId, name: p.seriesName, icon: p.poster }); else playEntry(p); },
+        onSelect: function () { if (p.type === 'episode') openSeries(seriesOf(p)); else playEntry(p); },
         onFocus: typeof follow === 'function' ? function () { follow(function () { return heroForCw(p); }); } : null });
     });
   }
@@ -238,19 +300,20 @@
       progress: progressOf('yt:' + v.id), onSelect: function () { askResume('yt:' + v.id).then(function (s) { if (s != null) PlayerUI.playYouTube(v, s); }); },
       onFocus: typeof follow === 'function' ? function () { follow(function () { return heroForYt(v); }); } : null });
   }
+  function withItem(el, x) { el._item = x; return el; }   // the title itself, for My List
   function channelCard(ch, list) {
-    return card({ kind: 'logo-card', key: 'ch:' + ch.id, title: ch.name, img: ch.icon, onSelect: function () { PlayerUI.playLive(ch, list || [ch]); } });
+    return withItem(card({ kind: 'logo-card', key: 'ch:' + ch.id, title: ch.name, img: ch.icon, onSelect: function () { PlayerUI.playLive(ch, list || [ch]); } }), ch);
   }
   // the provider's rating (out of 10) shown on the poster itself, as 7.4; nothing when it is missing or 0
   function cardRating(r) { r = parseFloat(r); return r > 0 && r <= 10 ? r.toFixed(1) : null; }
   function movieCard(m, follow) {
-    return card({ kind: 'poster', key: 'mv:' + m.id, title: m.name, img: m.icon, rating: cardRating(m.rating), fav: Store.isFav('movie', m.id), progress: progressOf('movie:' + m.id),
+    return withItem(card({ kind: 'poster', key: 'mv:' + m.id, title: m.name, img: m.icon, rating: cardRating(m.rating), fav: Store.isFav('movie', m.id), progress: progressOf('movie:' + m.id),
       caption: true, sub: m.year ? String(m.year).slice(0, 4) : null, onSelect: function () { openMovie(m); },
-      onFocus: typeof follow === 'function' ? function () { follow(function () { return heroForMovie(m); }); } : null });
+      onFocus: typeof follow === 'function' ? function () { follow(function () { return heroForMovie(m); }); } : null }), m);
   }
   function seriesCard(s, follow) {
-    return card({ kind: 'poster', key: 'sr:' + s.id, title: s.name, img: s.icon, rating: cardRating(s.rating), fav: Store.isFav('series', s.id), caption: true, sub: s.year ? String(s.year).slice(0, 4) : null, onSelect: function () { openSeries(s); },
-      onFocus: typeof follow === 'function' ? function () { follow(function () { return heroForSeries(s); }); } : null });
+    return withItem(card({ kind: 'poster', key: 'sr:' + s.id, title: s.name, img: s.icon, rating: cardRating(s.rating), fav: Store.isFav('series', s.id), caption: true, sub: s.year ? String(s.year).slice(0, 4) : null, onSelect: function () { openSeries(s); },
+      onFocus: typeof follow === 'function' ? function () { follow(function () { return heroForSeries(s); }); } : null }), s);
   }
   var RTL_RE = /[֐-ࣿיִ-﷿ﹰ-﻿]/;
   /* Featured banner. hero.update(opts) swaps it to another title (used when browsing rows). */
@@ -279,7 +342,8 @@
     }
     hero.update = function (opts) {
       o = opts;
-      var rtl = RTL_RE.test((o.title || '') + (o.plot || '').slice(0, 80));
+      // the Arabic app reads right to left whatever the title's language is: its buttons used to start on the far side
+      var rtl = I18N.rtl || RTL_RE.test((o.title || '') + (o.plot || '').slice(0, 80));
       hero.classList.toggle('rtl', rtl);
       c.setAttribute('dir', rtl ? 'rtl' : 'ltr');
       bd.classList.toggle('portrait', !!o.portrait);
@@ -288,7 +352,7 @@
       if (o.kicker) c.appendChild(h('div', { class: 'kicker', text: T(o.kicker) }));
       c.appendChild(h('h1', { text: o.title, dir: 'auto' }));
       var meta = h('div', { class: 'meta' });
-      (o.meta || []).forEach(function (m) { if (m) meta.appendChild(typeof m === 'string' ? h('span', { text: T(m) }) : m); });
+      (o.meta || []).forEach(function (m) { if (m) meta.appendChild(typeof m === 'string' ? h('span', { text: T(m), dir: 'auto' }) : m); });
       c.appendChild(meta);
       if (o.plot) c.appendChild(h('div', { class: 'plot', text: o.plot, dir: 'auto' }));
       var btns = h('div', { class: 'btn-row', 'data-zone': 'hero' });
@@ -305,7 +369,11 @@
     };
     hero.setBackdrop = function (url) { if (url) { bd.classList.remove('portrait'); setBg('url("' + url + '")', url); } };
     hero.update(o);
-    if (o.preview) setTimeout(function () { if (hero.isConnected && hero.opts === o) Preview.play(pv, o.preview.id, o.preview.random); }, 2000);
+    hero.autoPreview = function () {
+      var now = hero.opts;
+      if (now.preview) setTimeout(function () { if (hero.isConnected && hero.opts === now) Preview.play(pv, now.preview.id, now.preview.random); }, 2000);
+    };
+    hero.autoPreview();
     return hero;
   }
 
@@ -432,7 +500,7 @@
     if (p.upNext) return { kicker: 'Continue watching', title: p.seriesName,
       img: p.backdrop || p.poster, meta: [T('Next: S{0}:E{1}', p.upNext.season, p.upNext.epNum || ''), p.upNext.title || null],
       buttons: [{ label: T('Play S{0}:E{1}', p.upNext.season, p.upNext.epNum || ''), icon: 'play', onSelect: function () { playEntry(p); } },
-        { label: 'Episodes', icon: 'series', onSelect: function () { openSeries({ id: p.seriesId, name: p.seriesName, icon: p.poster }); } }] };
+        { label: 'Episodes', icon: 'series', onSelect: function () { openSeries(seriesOf(p)); } }] };
     return { kicker: 'Continue watching', title: p.type === 'episode' ? p.seriesName : p.title,
       img: p.type === 'yt' ? Channel.thumb(p.id, true) : (p.backdrop || p.poster), portrait: p.type === 'movie' && !p.backdrop,
       meta: [p.type === 'episode' ? T('Season {0} · Episode {1}', p.season, p.epNum) : null, T('{0} left', fmtTime(p.dur - p.pos))],
@@ -489,7 +557,7 @@
       var api = App.api;
       var wrap = h('div', { class: 'scroll-y' });
       main.appendChild(wrap);
-      var cw = Store.continueWatching();
+      var cw = watching();
       var heroSlot = h('div', { class: 'hero-slot' });
       var rows = h('div', { class: 'rows' });
       wrap.appendChild(heroSlot); wrap.appendChild(rows);
@@ -533,15 +601,15 @@
       });
 
       if (api) {
-        var favs = Store.favs();
+        var favs = myList();
         put('favch', row('Favorite Channels', favs.live.map(function (c) { return channelCard(c, favs.live); })));
-        var rc = Store.recentChannels();
+        var rc = recents();
         put('recent', row('Recently Watched Channels', rc.map(function (c) { return channelCard(c, rc); })));
         put('favmv', row('My List · Movies', favs.movie.map(function (m) { return movieCard(m, follow); })));
         put('favsr', row('My List · Series', favs.series.map(function (s) { return seriesCard(s, follow); })));
         // one catalog at a time (each can be tens of MB): both at once could exceed what a TV allows an app
-        var vodDone = grouped('vod').then(function (g) {
-          var m = newestRaw(g.all, 30, 'added').map(normMovie);
+        var vodDone = openList('vod').then(function (all) {
+          var m = newestRaw(all, 30, 'added').map(normMovie);
           put('newmv', row('Recently Added Movies', m.map(function (x) { return movieCard(x, follow); })));
           if (!heroSlot.firstChild && m[0]) {
             var o = heroForMovie(m[0]);
@@ -551,21 +619,17 @@
           }
         }).catch(function () {});
         tasks.push(vodDone);
-        tasks.push(vodDone.then(function () { return grouped('series'); }).then(function (g) {
-          put('newsr', row('Recently Updated Series', newestRaw(g.all, 30, 'last_modified').map(normSeries).map(function (s) { return seriesCard(s, follow); })));
+        tasks.push(vodDone.then(function () { return openList('series'); }).then(function (all) {
+          put('newsr', row('Recently Updated Series', newestRaw(all, 30, 'last_modified').map(normSeries).map(function (s) { return seriesCard(s, follow); })));
         }).catch(function () {}));
       }
-      App.setHints([{ key: I18N.rtl ? '▶' : '◀', label: 'Menu' }, { key: 'OK', label: 'Open' }, colorHint('R', 'red', 'Remove from Continue Watching')]);
+      App.setHints([{ key: I18N.rtl ? '▶' : '◀', label: 'Menu' }, { key: 'OK', label: 'Open' }].concat(itemHints()));
       // first paint as soon as there is something to focus
       return Promise.race([Promise.all(tasks), new Promise(function (r) { setTimeout(r, 1500); })]).then(function () {
         if (!heroSlot.firstChild) rows.classList.add('no-hero');
       });
     },
-    onKey: function (e) {
-      if (e.keyCode === K.RED) { removeContinueFocused(); return true; }
-      if (e.keyCode === K.INFO) { itemOptions(); return true; }
-      return false;
-    }
+    onKey: itemKey
   };
 
   /* ================= Category browser (Movies / Series) ================= */
@@ -728,6 +792,25 @@
     }
     return api._grp[kind];
   }
+  /* Categories behind the PIN: their titles are left out of Home, "All", "Recently Added", Search and people's pages
+     until it is entered. Gives { id: 1 }, or null when nothing is locked. */
+  function lockedIds(kind) {
+    var api = App.api;
+    if (!api || !Store.settings().lockAdult) return Promise.resolve(null);
+    return (kind === 'vod' ? api.vodCategories() : kind === 'series' ? api.seriesCategories() : api.liveCategories()).then(function (cats) {
+      var no = null;
+      cats.forEach(function (c) { if (App.isLocked(c)) (no = no || {})[String(c.category_id)] = 1; });
+      return no;
+    }, function () { return null; });
+  }
+  /* the whole list of a kind without them (the list itself when nothing is locked) */
+  function openList(kind) {
+    return Promise.all([grouped(kind), lockedIds(kind)]).then(function (r) {
+      var no = r[1];
+      if (no) Api.noteOld(App.api, kind, r[0].all, no);
+      return no ? r[0].all.filter(function (x) { return !no[String(x.category_id)]; }) : r[0].all;
+    });
+  }
   function groupedNow(kind) { var api = App.api; return api && api._grpReady ? api._grpReady[kind] : null; }
 
   /* New titles from the provider (a quiet refresh found a different list or new episodes): the screens drop what
@@ -790,7 +873,9 @@
         gridCol.appendChild(grid);
         self._grid = grid;
         main.appendChild(lay);
-        App.setHints([{ key: 'OK', label: 'Open' }, colorHint('Y', 'yellow', 'Add to My List')].concat(Platform.colorKeys ? [{ key: 'R', cls: 'red', label: 'Arrange categories' }] : []));
+        App.setHints([{ key: 'OK', label: 'Open' }].concat(Platform.colorKeys
+          ? [{ key: 'Y', cls: 'yellow', label: listLabel, when: isTitle }, { key: 'R', cls: 'red', label: 'Arrange categories' }]
+          : [{ key: T(Platform.menuKey), label: 'Options' }]));
         var token = 0;
         function loadCat(cat) {
           params.cat = cat.category_id;
@@ -800,16 +885,20 @@
           grid.appendChild(spinner());
           var p;
           if (cat.category_id === '_cont') {
-            p = Promise.resolve(Store.continueWatching().filter(function (x) { return isMovie ? x.type === 'movie' : x.type === 'episode'; }));
-          } else if (cat.category_id === '_fav') p = Promise.resolve(Store.favs()[type]);
+            p = Promise.resolve(watching().filter(function (x) { return isMovie ? x.type === 'movie' : x.type === 'episode'; }));
+          } else if (cat.category_id === '_fav') p = Promise.resolve(myList()[type]);
           // (the newest 150 picked in one pass, and the whole list converted once per catalog: these used to rebuild
           //  and sort all 20 000 titles each time the focus passed over them)
-          else if (cat.category_id === '_new') p = grouped(kind).then(function (g) { return newestRaw(g.all, 150, isMovie ? 'added' : 'last_modified').map(isMovie ? normMovie : normSeries); });
-          else if (cat.category_id === '_all') p = grouped(kind).then(function (g) { return g.norm || (g.norm = g.all.map(isMovie ? normMovie : normSeries)); });
+          else if (cat.category_id === '_new') p = openList(kind).then(function (l) { return newestRaw(l, 150, isMovie ? 'added' : 'last_modified').map(isMovie ? normMovie : normSeries); });
+          else if (cat.category_id === '_all') p = openList(kind).then(function (l) {
+            var g = groupedNow(kind);
+            if (!g || l !== g.all) return l.map(isMovie ? normMovie : normSeries);   // (some are locked: not worth keeping, the PIN changes it)
+            return g.norm || (g.norm = l.map(isMovie ? normMovie : normSeries));
+          });
           else if (String(cat.category_id).indexOf('_trend:') === 0) {
             // popular on a streaming service (TMDB), only what this playlist has, most popular first
             var svc = String(cat.category_id).slice(7);
-            p = grouped(kind).then(function (g) { return Tmdb.trending(type, svc, g.all); })
+            p = openList(kind).then(function (l) { return Tmdb.trending(type, svc, l); })
               .then(function (l) { return l.map(isMovie ? normMovie : normSeries); });
           }
           else {
@@ -821,7 +910,11 @@
           return p.then(function (items) {
             if (my !== token) return;
             grid.innerHTML = '';
-            if (!items.length) { grid.appendChild(empty(String(cat.category_id).indexOf('_trend:') === 0 ? 'None of these titles are in your playlist.' : 'Nothing here yet.')); return; }
+            if (!items.length) {
+              grid.appendChild(empty(String(cat.category_id).indexOf('_trend:') === 0 ? 'None of these titles are in your playlist.'
+                : cat.category_id === '_fav' ? T('{0} on a movie or series to add it here.', T(favHow())) : 'Nothing here yet.'));
+              return;
+            }
             if (cat.category_id === '_cont') { continueCards(function (x) { return items.indexOf(x) >= 0 || items.some(function (i) { return i.key === x.key; }); }).forEach(function (c) { grid.appendChild(c); }); return; }
             // back from a title: draw the list down to it so it gets the focus again
             var rk = params._restoreKey, at = -1;
@@ -838,20 +931,21 @@
             specials.push({ category_id: '_trend:week', category_name: '🔥 ' + T('Trending this week') });
             Tmdb.services().forEach(function (sv) { specials.push({ category_id: '_trend:' + sv.id, category_name: T('Top on {0}', sv.name) }); });
           }
-          var hasCont = Store.continueWatching().some(function (x) { return isMovie ? x.type === 'movie' : x.type === 'episode'; });
+          var hasCont = watching().some(function (x) { return isMovie ? x.type === 'movie' : x.type === 'episode'; });
           // "Recently Added" needs the whole catalog: only open on it when that is already downloaded
           var col = catColumn(specials.concat(cats), loadCat, params.cat || (hasCont ? '_cont' : (groupedNow(kind) || !cats.length ? '_new' : orderCats(kind, cats)[0].category_id)), kind);
           lay.appendChild(col); lay.appendChild(gridCol);
-          var contN = Store.continueWatching().filter(function (x) { return isMovie ? x.type === 'movie' : x.type === 'episode'; }).length;
-          var favN = Store.favs()[type].length;
+          var contN = watching().filter(function (x) { return isMovie ? x.type === 'movie' : x.type === 'episode'; }).length;
+          var favN = myList()[type].length;
           col.setCounts(function (id) { return id === '_cont' ? contN : id === '_fav' ? favN : null; });
           // category counts come from the whole catalog: show them only when it is already downloaded (it can be 10 MB)
-          (groupedNow(kind) ? Promise.resolve(groupedNow(kind)) : Promise.reject()).then(function (g) {
-            col.setCounts(function (id) {
+          (groupedNow(kind) ? openList(kind) : Promise.reject()).then(function (open) {
+            var g = groupedNow(kind);
+            if (g) col.setCounts(function (id) {
               if (id === '_cont') return contN;
               if (id === '_fav') return favN;
-              if (id === '_new') return Math.min(150, g.all.length);
-              if (id === '_all') return g.all.length;
+              if (id === '_new') return Math.min(150, open.length);
+              if (id === '_all') return open.length;
               if (String(id).indexOf('_trend:') === 0) return null;   // known only once opened
               return (g.by[String(id)] || []).length;
             });
@@ -879,8 +973,7 @@
     if (!key) return;
     var items = [], m = /^(mv|sr|ch):(.+)$/.exec(key);
     if (m) {
-      var on = Store.isFav({ mv: 'movie', sr: 'series', ch: 'live' }[m[1]], m[2]);
-      items.push({ label: on ? 'Remove from My List' : 'Add to My List', a: 'fav' });
+      items.push({ label: listLabel(c), a: 'fav' });
     }
     if (key.indexOf('cw:') === 0) items.push({ label: 'Remove from Continue Watching', a: 'cw' });
     if (key.indexOf('cat:') === 0 && c._cat && c.parentNode && c.parentNode._kind) items = items.concat(catArrangeItems(c));
@@ -898,12 +991,13 @@
     if (!key) return;
     var m = /^(mv|sr|ch):(.+)$/.exec(key);
     if (!m) return;
-    var type = { mv: 'movie', sr: 'series', ch: 'live' }[m[1]];
+    var type = KIND[m[1]];
     var name = c.querySelector('.cap') ? c.querySelector('.cap').firstChild.textContent : (c.querySelector('.ph .pht') || c.querySelector('.name') || {}).textContent;
     var img = c.querySelector('img');
     var item = c._item || { id: m[2], name: name, icon: img ? img.src : null };
-    var added = Store.toggleFav(type, short(item));
-    App.toast(added ? 'Added to My List' : 'Removed from My List');
+    var added = Store.toggleFav(type, short(item, type));
+    App.toast(type === 'live' ? (added ? 'Added to Favorites' : 'Removed from Favorites') : added ? 'Added to My List' : 'Removed from My List');
+    App.drawHints();
     var mark = c.querySelector('.fav, .star');
     if (c.classList.contains('ch')) { var st = c.querySelector('.star'); if (st) st.textContent = added ? '★' : ''; }
     else if (added && !mark) c.appendChild(h('div', { class: 'fav', text: '♥' }));
@@ -926,7 +1020,9 @@
       prevCol.appendChild(preview);
       self._grid = chCol;
       main.appendChild(lay);
-      App.setHints([{ key: 'OK', label: 'Watch' }, colorHint('Y', 'yellow', 'Favorite')].concat(Platform.colorKeys ? [{ key: 'R', cls: 'red', label: 'Arrange categories' }] : [], [{ key: Platform.colorKeys ? 'CH ▲▼' : '▲▼', label: 'Zap while watching' }]));
+      App.setHints([{ key: 'OK', label: function (el) { return isTitle(el) ? 'Watch' : 'Open'; } }].concat(Platform.colorKeys
+        ? [{ key: 'Y', cls: 'yellow', label: listLabel, when: isTitle }, { key: 'R', cls: 'red', label: 'Arrange categories' }]
+        : [{ key: T(Platform.menuKey), label: 'Options' }], [{ key: Platform.colorKeys ? 'CH ▲▼' : '▲▼', label: 'Zap while watching', when: isTitle }]));
       var token = 0, current = [], epgTimer;
       /* The focused channel plays inside the preview card once the focus rests on it for a moment. It is fully
          stopped before full screen, because many subscriptions allow only one stream at a time.
@@ -1071,7 +1167,7 @@
             if (!list.length) { epg.appendChild(h('div', { class: 'note', text: T('No TV guide for this channel.') })); return; }
             list.forEach(function (e, i) {
               var it = h('div', { class: 'epg-item' }, [
-                h('div', { class: 'when', text: (i === 0 && e.start <= now ? 'NOW · ' : '') + fmtClock(new Date(e.start)) + ' – ' + fmtClock(new Date(e.end)) }),
+                h('div', { class: 'when', text: (i === 0 && e.start <= now ? T('NOW · ') : '') + fmtClock(new Date(e.start)) + ' – ' + fmtClock(new Date(e.end)) }),
                 h('div', { class: 'what', text: e.title, dir: 'auto' })]);
               if (i === 0 && e.start <= now) it.appendChild(h('div', { class: 'bar' }, [h('i', { style: { width: Math.min(100, (now - e.start) / (e.end - e.start) * 100) + '%' } })]));
               if (i === 0 && e.desc) it.appendChild(h('div', { class: 'desc', text: e.desc, dir: 'auto' }));
@@ -1106,13 +1202,9 @@
         if (App.isLocked(cat)) { chCol.appendChild(empty('🔒 Locked. Press OK on the category and enter your PIN.')); return Promise.resolve(); }
         chCol.appendChild(spinner());
         var p;
-        if (cat.category_id === '_fav') p = Promise.resolve(Store.favs().live);
-        else if (cat.category_id === '_recent') p = Promise.resolve(Store.recentChannels());
-        else if (cat.category_id === '_all') p = grouped('live').then(function (g) {
-          var lockedIds = {};
-          (self._cats || []).forEach(function (c) { if (App.isLocked(c)) lockedIds[c.category_id] = 1; });
-          return g.all.filter(function (x) { return !lockedIds[x.category_id]; }).map(normLive);
-        });
+        if (cat.category_id === '_fav') p = Promise.resolve(myList().live);
+        else if (cat.category_id === '_recent') p = Promise.resolve(recents());
+        else if (cat.category_id === '_all') p = openList('live').then(function (l) { return l.map(normLive); });
         else {
           var ready = groupedNow('live');
           p = (ready ? Promise.resolve(ready.by[String(cat.category_id)] || []) : api.liveStreams(cat.category_id))
@@ -1130,10 +1222,10 @@
       return api.liveCategories().then(function (cats) {
         self._cats = cats;
         var specials = [{ category_id: '_fav', category_name: '★ ' + T('Favorites') }, { category_id: '_recent', category_name: T('Recently Watched') }, { category_id: '_all', category_name: T('All Channels') }];
-        var def = params.cat || (Store.favs().live.length ? '_fav' : (cats[0] ? orderCats('live', cats)[0].category_id : '_all'));
+        var def = params.cat || (myList().live.length ? '_fav' : (cats[0] ? orderCats('live', cats)[0].category_id : '_all'));
         var col = catColumn(specials.concat(cats), loadCat, def, 'live');
         lay.appendChild(col); lay.appendChild(chCol); lay.appendChild(prevCol);
-        var favN = Store.favs().live.length, recN = Store.recentChannels().length;
+        var favN = myList().live.length, recN = recents().length;
         col.setCounts(function (id) { return id === '_fav' ? favN : id === '_recent' ? recN : null; });
         (groupedNow('live') ? Promise.resolve(groupedNow('live')) : Promise.reject()).then(function (g) {
           var locked = 0;
@@ -1166,6 +1258,7 @@
       var d = h('div', { class: 'detail' });
       main.appendChild(d);
       function build(info) {
+        var at = d.contains(Focus.current) ? keyOf(Focus.current) : null;   // the details arrive while the viewer is on a button: stay on it
         d.innerHTML = '';
         var p = Store.progress(key), inprog = Store.inProgress(p);
         var dur = info && info.duration_secs ? info.duration_secs * 1000 : 0;
@@ -1177,11 +1270,11 @@
         var trailer = info && ytId(info.youtube_trailer || info.trailer);
         if (trailer) buttons.push({ label: 'Watch the trailer', icon: 'movie', onSelect: function () { watchTrailer(trailer, m.name); } });
         buttons.push({ label: fav ? 'In My List' : 'My List', icon: fav ? 'check' : 'plus', onSelect: function () {
-          Store.toggleFav('movie', short(m)); build(info); Focus.set(d.querySelector('[data-key="fav"]'));
+          Store.toggleFav('movie', short(m, 'movie')); build(info); Focus.set(d.querySelector('[data-key="fav"]'));
         }, key: 'fav' });
         var hero = heroBlock({ title: m.name, img: (info && info.backdrop_path && info.backdrop_path[0]) || m.icon,
           meta: [rating((info && info.rating) || m.rating), info && info.releasedate ? String(info.releasedate).slice(0, 4) : (m.year ? String(m.year) : null),
-            dur ? fmtTime(dur).replace(/:\d\d$/, '').replace(':', 'h ') + 'm' : null, info && info.genre ? info.genre : null,
+            dur ? fmtLen(dur) : null, info && info.genre ? info.genre : null,
             Store.isWatched(p) ? '✓ Watched' : null],
           plot: info ? info.plot : 'Loading details…', buttons: buttons,
           preview: info && ytId(info.youtube_trailer || info.trailer) ? { id: ytId(info.youtube_trailer || info.trailer), random: false } : null });
@@ -1203,6 +1296,9 @@
         }
         d.appendChild(hero);
         m.dur = dur;
+        if (Focus.hasLayer()) return;
+        if (at) Focus.set(d.querySelector('[data-key="' + at + '"]') || d.querySelector('.focusable'));
+        else if (!info) Focus.set(d.querySelector('.focusable'));
       }
       var people = null;
       build(null);
@@ -1222,7 +1318,12 @@
       var s = params.item, api = App.api;
       var wrap = h('div', { class: 'scroll-y' });
       main.appendChild(wrap);
-      wrap.appendChild(spinner());
+      // what the list already told is there at once; the episodes follow when the server has answered
+      var hero = heroBlock({ title: s.name, img: s.backdrop || s.icon, plot: s.plot, buttons: [],
+        meta: [rating(s.rating), s.year ? String(s.year).slice(0, 4) : null, s.genre || null] });
+      hero.style.height = '760px';
+      hero.btns.appendChild(h('div', { class: 'hero-wait' }, [h('div', { class: 'ring' }), h('span', { text: T('Loading episodes…') })]));
+      wrap.appendChild(hero);
       return api.seriesInfo(s.id).then(function (data) {
         var raw = (data && data.info) || {};
         if (Array.isArray(raw) || typeof raw !== 'object') raw = {};
@@ -1231,11 +1332,20 @@
           return data;
         });
       }).then(function (data) {
-        wrap.innerHTML = '';
         var info = (data && data.info) || {};
         var eps = (data && data.episodes) || {};
         var seasons = Object.keys(eps).sort(function (a, b) { return a - b; });
-        if (!seasons.length) { wrap.appendChild(empty('This series has no episodes yet.')); return; }
+        var item = { id: s.id, name: info.name || s.name, icon: info.cover || s.icon };
+        var fav = Store.isFav('series', s.id);
+        var favButton = { label: fav ? 'In My List' : 'My List', icon: fav ? 'check' : 'plus', key: 'fav', onSelect: function () {
+          var on = Store.toggleFav('series', short(item, 'series'));
+          var b = hero.btns.querySelector('[data-key="fav"]'); b.innerHTML = ICON[on ? 'check' : 'plus']; b.appendChild(h('span', { text: T(on ? 'In My List' : 'My List') }));
+        } };
+        if (!seasons.length) {
+          hero.update(Object.assign({}, hero.opts, { plot: info.plot || s.plot, buttons: [favButton] }));
+          wrap.appendChild(h('div', { style: { padding: '0 60px' } }, [empty('This series has no episodes yet.')]));
+          return;
+        }
         var last = Store.lastEpisodeOf(s.id);
         var curSeason = String(params.season || (last && last.season) || seasons[0]);
 
@@ -1254,26 +1364,20 @@
           return { season: n.season, ep: n.ep, start: 0 };
         }
         var nxt = findNextUnwatched();
-        var fav = Store.isFav('series', s.id);
-        var item = { id: s.id, name: info.name || s.name, icon: info.cover || s.icon };
         function play(season, ep, start) {
           PlayerUI.playEpisode({ series: item, info: data, season: season, epId: ep.id, backdrop: bd }, start);
         }
         var bd = (Array.isArray(info.backdrop_path) ? info.backdrop_path[0] : info.backdrop_path) || info.cover || s.icon;
-        var hero = heroBlock({ title: item.name, img: bd,
-          meta: [rating(info.rating || s.rating), info.releaseDate ? String(info.releaseDate).slice(0, 4) : null, seasons.length + (seasons.length === 1 ? ' Season' : ' Seasons'), info.genre || null],
+        hero.update({ title: item.name, img: bd,
+          meta: [rating(info.rating || s.rating), info.releaseDate ? String(info.releaseDate).slice(0, 4) : null, I18N.seasons(seasons.length), info.genre || null],
           plot: info.plot, onButtonFocus: function () { wrap.scrollTop = 0; },
           preview: ytId(info.youtube_trailer) ? { id: ytId(info.youtube_trailer), random: false } : null,
           buttons: [
-            { label: (nxt.start ? 'Resume ' : (last ? 'Play ' : 'Play ')) + 'S' + nxt.season + ':E' + (nxt.ep.episode_num || ''), icon: 'play', onSelect: function () { play(nxt.season, nxt.ep, nxt.start); } },
+            { label: T(nxt.start ? 'Resume S{0}:E{1}' : 'Play S{0}:E{1}', nxt.season, nxt.ep.episode_num || ''), icon: 'play', onSelect: function () { play(nxt.season, nxt.ep, nxt.start); } },
             ytId(info.youtube_trailer || info.trailer) ? { label: 'Watch the trailer', icon: 'movie', onSelect: function () { watchTrailer(ytId(info.youtube_trailer || info.trailer), item.name); } } : null,
-            { label: fav ? 'In My List' : 'My List', icon: fav ? 'check' : 'plus', key: 'fav', onSelect: function () {
-              var on = Store.toggleFav('series', short(item));
-              var b = hero.btns.querySelector('[data-key="fav"]'); b.innerHTML = ICON[on ? 'check' : 'plus']; b.appendChild(h('span', { text: on ? 'In My List' : 'My List' }));
-            } }
+            favButton
           ] });
-        hero.style.height = '760px';
-        wrap.appendChild(hero);
+        hero.autoPreview();
         loadPeople('series', { name: s.name, year: s.year, tmdb: s.tmdb }, info).then(function (l) {
           if (!l.length || !hero.isConnected) return;
           hero.style.height = '920px';   // room for the cast under the buttons
@@ -1330,73 +1434,143 @@
   };
 
   /* ================= Search ================= */
+  /* a playlist's list made ready for searching (find.js) and what is behind the PIN in it; kept with the list itself */
+  function findIn(kind) {
+    return Promise.all([grouped(kind), lockedIds(kind)]).then(function (r) {
+      var g = r[0], no = r[1];
+      if (!g.find) g.find = Find.index(g.all, function (x) { return x.name; });
+      return g.find.then(function (ix) { return { ix: ix, skip: no ? function (x) { return !!no[String(x.category_id)]; } : null }; });
+    });
+  }
+  var SEARCH_KINDS = [
+    { kind: 'live', title: 'Channels', norm: normLive, card: function (x, all) { return channelCard(x, all); } },
+    { kind: 'vod', title: 'Movies', norm: normMovie, card: function (x) { return movieCard(x); } },
+    { kind: 'series', title: 'Series', norm: normSeries, card: function (x) { return seriesCard(x); } }];
+  /* other names people know a surah by, and spellings that differ too much from the list's */
+  var SURA_ALSO = { 1: 'الحمد hamd', 3: 'aal imran', 9: 'براءة baraah', 17: 'بني إسرائيل bani israel', 30: 'room', 36: 'ياسين yaseen', 38: 'صاد saad', 40: 'المؤمن', 41: 'حم السجدة', 47: 'القتال',
+    50: 'قاف qaaf', 55: 'rehman', 67: 'تبارك tabarak', 68: 'نون ن noon', 76: 'الدهر dahr', 78: 'عم يتساءلون amma', 94: 'الانشراح ألم نشرح inshirah', 98: 'لم يكن',
+    106: 'لإيلاف', 107: 'أرأيت', 111: 'اللهب تبت lahab', 112: 'التوحيد قل هو الله أحد' };
+  var SHOWN = 60;   // titles in a row of results; the count beside its name tells of the rest
+
   V.search = {
-    title: '', nav: 'search',
+    title: 'Search', nav: 'search',
+    leave: function () { this._gone = true; if (this._keep) this._keep(); },
     render: function (main, params) {
-      var api = App.api;
+      var self = this, api = App.api;
       var wrap = h('div', { class: 'scroll-y' });
       var box = h('div', { class: 'search-box', 'data-zone': 'search' });
-      var input = h('input', { class: 'input', type: 'text', placeholder: T('Search channels, movies, series, actors and Mdluex videos…'), value: params.q || '', 'data-autofocus': '1', dir: 'auto' });
+      var input = h('input', { class: 'input', type: 'text', placeholder: T('Search channels, movies, series, actors, surahs and Mdluex videos…'), value: params.q || '', 'data-autofocus': '1', dir: 'auto' });
       Focus.make(input);
+      input._down = function () { return results.querySelector('.focusable'); };   // the first result, not the one under the middle of the box
       box.appendChild(input);
-      var results = h('div', { class: 'rows no-hero', style: { paddingTop: '10px' } });
+      var results = h('div', { class: 'rows no-hero found' });
       wrap.appendChild(box); wrap.appendChild(results);
       main.appendChild(wrap);
-      var all = null, timer;
-      function loadAll() {
-        if (all) return Promise.resolve(all);
-        var none = Promise.resolve([]);
-        return Promise.all([
-          api ? api.liveStreams().catch(function () { return []; }) : none,
-          api ? api.vodStreams().catch(function () { return []; }) : none,
-          api ? api.series().catch(function () { return []; }) : none,
-          Promise.all(Channel.allChannels().map(function (c) { return Channel.of(c.id, c.name).load().then(function (d) { return d.videos; }, function () { return []; }); }))
-            .then(function (lists) { return [].concat.apply([], lists); })
-        ]).then(function (r) { all = { live: r[0].map(normLive), vod: r[1].map(normMovie), series: r[2].map(normSeries), yt: r[3] }; return all; });
+      var timer, keepT, good = '', runTok = 0;
+      /* what was looked for is remembered once it found something and the typing has stopped, or a result was opened */
+      self._keep = function () { clearTimeout(keepT); if (good) { Store.addSearch(good); good = ''; } };
+      function found(typed) { good = typed; clearTimeout(keepT); keepT = setTimeout(self._keep, 3000); }
+
+      /* the empty box: the last searches, one press away */
+      function start() {
+        results.innerHTML = '';
+        App.drawHints();
+        var last = Store.searches();
+        if (!last.length) {
+          results.appendChild(emptyState({ icon: 'search', title: 'What would you like to watch?', text: 'Type at least 2 letters of a channel, a movie, a series, an actor or a surah.' }));
+          return;
+        }
+        var chips = h('div', { class: 'chips', 'data-zone': 'recent' });
+        last.forEach(function (q) {
+          chips.appendChild(Focus.make(h('div', { class: 'q-chip', text: q, dir: 'auto', data: { key: 'q:' + q } }), function () { input.value = q; run(true); }));
+        });
+        chips.appendChild(Focus.make(h('div', { class: 'q-chip clear', text: T('Clear'), data: { key: 'qclear' } }), function () { Store.clearSearches(); start(); Focus.set(input); }));
+        results.appendChild(h('div', { class: 'row' }, [h('h2', {}, [h('span', { text: T('Recent searches') })]), chips]));
       }
-      var runTok = 0;
-      /* an actor's, director's or creator's name: the people it matches who have titles in the playlist, first */
-      function findPeople(a, my) {
-        var typed = input.value.trim();
-        if (typed.length < 3 || !api || typeof Tmdb === 'undefined' || !Tmdb.enabled()) return;
-        // (the same lists the person's page uses, so the titles are indexed once)
-        Promise.all([grouped('vod').then(null, function () { return { all: [] }; }), grouped('series').then(null, function () { return { all: [] }; })]).then(function (g) {
-          return Tmdb.searchPeople(typed, g[0].all, g[1].all);
+
+      /* an actor's, director's or creator's name: the people it matches who have titles in the playlist */
+      function people(typed, my) {
+        if (typed.length < 3 || !api || typeof Tmdb === 'undefined' || !Tmdb.enabled()) return Promise.resolve();
+        return Promise.all([openList('vod').then(null, none), openList('series').then(null, none)]).then(function (l) {
+          return Tmdb.searchPeople(typed, l[0], l[1]);
         }).then(function (list) {
           if (my !== runTok || !list.length || !results.isConnected) return;
           var r = row('Actors and creators', list.map(function (p) {
             var n = p.movies.length + p.series.length;
             return personTile({ id: p.id, name: p.name, img: p.img, role: n === 1 ? T('1 title') : T('{0} titles', n) });
           }));
-          var none = results.querySelector('.empty');
-          if (none) none.remove();
-          results.insertBefore(r, results.firstChild);
+          // first, unless the viewer is already going through the results: those must not move away under the remote
+          if (results.contains(Focus.current)) results.appendChild(r); else results.insertBefore(r, results.firstChild);
+        }, function () {});
+      }
+      function none() { return []; }
+
+      /* go: move on to the first result (a recent search was picked) */
+      function run(go) {
+        var typed = input.value.trim(), my = ++runTok, any = 0;
+        params.q = input.value; good = ''; clearTimeout(keepT);
+        if (Find.plain(typed).replace(/ /g, '').length < 2) { start(); return Promise.resolve(); }
+        results.innerHTML = '';
+        App.drawHints();
+        // every kind has its place, so what comes later never pushes away what is there
+        var slots = {}, wait = spinner('Searching…');
+        ['quran', 'live', 'vod', 'series', 'yt'].forEach(function (k) { slots[k] = h('div'); results.appendChild(slots[k]); });
+        results.appendChild(wait);
+        function put(k, title, cards, total) {
+          if (my !== runTok || !results.isConnected || !cards.length) return;
+          any += total;
+          slots[k].appendChild(row(title, cards, total > cards.length ? T('{0} found, the closest {1} shown', total, cards.length) : T('{0} found', total)));
+          wait.classList.add('small');
+          if (go && !Focus.hasLayer()) { go = false; Focus.set(slots[k].querySelector('.focusable')); }
+          App.drawHints();
+          found(typed);
+        }
+        if (typeof Mushaf !== 'undefined' && App.suraTile) {
+          var name = Find.plain(typed).replace(/^(surah?|surat|سوره) (?=.)/, ''), arabic = /[\u0600-\u06FF]/.test(name);
+          var suras = arabic || name.length > 2 ? Find.quick(Mushaf.surahs(), name, function (c) { return (arabic ? c.ar : c.en) + ' ' + (SURA_ALSO[c.id] || ''); }, { limit: 12 }) : { total: 0, items: [] };
+          put('quran', 'Quran', suras.items.map(App.suraTile), suras.total);
+        }
+        var yt = Promise.all(Channel.allChannels().map(function (c) { return Channel.of(c.id, c.name).load().then(function (d) { return d.videos; }, none); })).then(function (l) {
+          var r = Find.quick([].concat.apply([], l), typed, function (v) { return v.title; }, { limit: SHOWN });
+          put('yt', 'YouTube', r.items.map(function (v) { return ytCard(v); }), r.total);
+        });
+        // one list after the other: each can be tens of MB on a TV
+        var lists = !api ? Promise.resolve() : SEARCH_KINDS.reduce(function (before, k) {
+          return before.then(function () {
+            if (my !== runTok) return;
+            return findIn(k.kind).then(function (f) {
+              if (my !== runTok) return;
+              var r = Find.search(f.ix, typed, { limit: SHOWN, skip: f.skip }), items = r.items.map(k.norm);
+              put(k.kind, k.title, items.map(function (x) { return k.card(x, items); }), r.total);
+            }, function () {});
+          });
+        }, Promise.resolve());
+        var who = lists.then(function () { return my === runTok ? people(typed, my) : null; });
+        return Promise.all([yt, lists]).then(function () {
+          if (my !== runTok) return;
+          if (any) { wait.remove(); return; }
+          return who.then(function () {
+            if (my !== runTok) return;
+            wait.remove();
+            if (!results.querySelector('.focusable')) results.appendChild(emptyState({ icon: 'search', title: T('No results for "{0}".', typed), text: 'Check the spelling, or try fewer letters.' }));
+            App.drawHints();
+          });
         });
       }
-      function run() {
-        var q = input.value.trim().toLowerCase(), my = ++runTok;
-        params.q = input.value;
-        results.innerHTML = '';
-        if (q.length < 2) { results.appendChild(empty('Type at least 2 letters. Press OK on the box to open the keyboard.')); return; }
-        results.appendChild(spinner());
-        loadAll().then(function (a) {
-          if (my !== runTok) return;
-          results.innerHTML = '';
-          findPeople(a, my);
-          function m(x) { return (x.name || x.title || '').toLowerCase().indexOf(q) >= 0; }
-          var lockedCats = {};
-          var ch = a.live.filter(m).slice(0, 40), mv = a.vod.filter(m).slice(0, 40), sr = a.series.filter(m).slice(0, 40), yt = a.yt.filter(m);
-          var r1 = row('YouTube', yt.map(ytCard)), r2 = row('Channels', ch.map(function (c) { return channelCard(c, ch); }), T('{0} found', ch.length)),
-            r3 = row('Movies', mv.map(movieCard), T('{0} found', mv.length)), r4 = row('Series', sr.map(seriesCard), T('{0} found', sr.length));
-          [r1, r2, r3, r4].forEach(function (r) { if (r) results.appendChild(r); });
-          if (!results.children.length) results.appendChild(empty(T('No results for "{0}".', input.value)));
-        }).catch(function (e) { if (my === runTok) { results.innerHTML = ''; results.appendChild(empty((e && e.message) || 'Something went wrong')); } });
-      }
-      input.addEventListener('input', function () { clearTimeout(timer); timer = setTimeout(run, 400); });
-      input._onDone = run;
-      run();
-      App.setHints([{ key: 'OK', label: 'Type' }, { key: '▼', label: 'Results' }]);
-    }
+      input.addEventListener('input', function () { clearTimeout(timer); timer = setTimeout(run, 300); });
+      input._onDone = function () { clearTimeout(timer); run(); };
+      App.setHints([
+        { key: 'OK', label: function (el) { return el === input ? 'Type' : /^q:/.test(keyOf(el)) ? 'Search' : keyOf(el) === 'qclear' ? 'Clear' : 'Open'; } },
+        { key: '▼', label: 'Results', when: function (el) { return el === input && !!results.querySelector('.card, .sura'); } }].concat(itemHints()));
+      // the names are made ready while the viewer types
+      if (api) SEARCH_KINDS.reduce(function (before, k) {
+        return before.then(function () { return self._gone ? null : findIn(k.kind).then(null, function () {}); });
+      }, Promise.resolve());
+      // back from a title: its results are drawn first, so it gets the focus again
+      var first = run();
+      if (params.q && params._restoreKey) return Promise.race([first, new Promise(function (r) { setTimeout(r, 4000); })]);
+    },
+    onKey: itemKey
   };
 
   /* ================= A person: every movie and series of theirs that is in the playlist ================= */
@@ -1421,8 +1595,8 @@
       photo(params.img);
       results.appendChild(spinner());
       App.setHints([{ key: 'OK', label: 'Open' }, { key: 'BACK', label: 'Return' }]);
-      return Promise.all([grouped('vod').then(null, function () { return { all: [] }; }), grouped('series').then(null, function () { return { all: [] }; })]).then(function (g) {
-        return Tmdb.personTitles({ id: params.id, name: params.name, img: params.img }, g[0].all, g[1].all);
+      return Promise.all([openList('vod').then(null, function () { return []; }), openList('series').then(null, function () { return []; })]).then(function (l) {
+        return Tmdb.personTitles({ id: params.id, name: params.name, img: params.img }, l[0], l[1]);
       }).then(function (p) {
         results.innerHTML = '';
         photo(p.img);
@@ -1442,18 +1616,22 @@
       if (needPlaylist(main)) return;
       var wrap = h('div', { class: 'scroll-y' });
       var rows = h('div', { class: 'rows no-hero' });
-      var f = Store.favs();
+      var f = myList();
       [row('Channels', f.live.map(function (c) { return channelCard(c, f.live); })), row('Movies', f.movie.map(movieCard)), row('Series', f.series.map(seriesCard)),
         row('Continue Watching', continueCards())].forEach(function (r) { if (r) rows.appendChild(r); });
-      if (!rows.children.length) rows.appendChild(empty(T('Your list is empty. {0} on any channel, movie or series to add it.', T(favHow()))));
+      if (!rows.children.length) rows.appendChild(emptyState({ icon: 'heart', title: 'Your list is empty', text: T('{0} on any channel, movie or series to keep it here.', T(favHow())),
+        buttons: [{ label: 'Browse movies', icon: 'movie', fn: function () { App.go('movies', {}, { reset: true }); } },
+          { label: 'Browse series', icon: 'series', fn: function () { App.go('series', {}, { reset: true }); } },
+          { label: 'Live TV', icon: 'live', fn: function () { App.go('live', {}, { reset: true }); } }] }));
       wrap.appendChild(rows);
       main.appendChild(wrap);
-      App.setHints([colorHint('Y', 'yellow', 'Remove from My List')]);
+      App.setHints([{ key: 'OK', label: 'Open' }].concat(itemHints()));
     },
     onKey: function (e) {
-      if (e.keyCode === K.YELLOW) { toggleFavFocused(); App.refresh(); return true; }
       if (e.keyCode === K.INFO) { itemOptions(App.refresh); return true; }
-      return false;
+      if (!itemKey(e)) return false;
+      if (e.keyCode === K.YELLOW) App.refresh();
+      return true;
     }
   };
 
@@ -1542,6 +1720,7 @@
       var box = h('div', { class: 'search-box', 'data-zone': 'search' });
       var input = h('input', { class: 'input', type: 'text', placeholder: T('Channel name, @handle or link…'), value: params.q || '', 'data-autofocus': '1', dir: 'auto' });
       Focus.make(input);
+      input._down = function () { return results.querySelector('.focusable'); };
       box.appendChild(input);
       var results = h('div', { style: { padding: '0 0 40px' } });
       wrap.appendChild(box); wrap.appendChild(results);
@@ -1589,7 +1768,7 @@
     render: function (main, params) {
       var wrap = h('div', { class: 'scroll-y' });
       main.appendChild(wrap);
-      wrap.appendChild(spinner());
+      wrap.appendChild(pageSpinner());
       var chan = Channel.of(params.id, params.name);
       return Promise.all([chan.load(), chan.featured(), chan.tabs()]).then(function (r) {
         var d = r[0], v = r[1], t = r[2];
@@ -1894,6 +2073,7 @@
       var set = Store.settings(), active = Store.active();
       function setRow(label, value, onSelect, cls, key) {
         var r = h('div', { class: 'set-row', data: { key: key || ('set:' + label) } }, [h('span', { text: T(label), dir: 'auto' }), h('span', { class: 'v ' + (cls || ''), text: T(value || ''), dir: 'auto' })]);
+        r._tells = !onSelect;
         return Focus.make(r, onSelect);
       }
       function redraw() { App.refresh(); }
@@ -2058,10 +2238,11 @@
       s.appendChild(h('h2', { text: T('Support Mdluex IPTV') }));
       s.appendChild(setRow('Donate', 'Patreon · InstaPay', donate, 'on'));
       s.appendChild(setRow('Subscribe to Mdluex Industries on YouTube', '', function () { subscribe({ id: Channel.CHANNEL_ID, name: 'Mdluex Industries' }, null); }));
-      s.appendChild(setRow('About', T('Mdluex IPTV {0} · by Mdluex Industries', Platform.version), function () {}));
-      s.appendChild(setRow('Thanks', 'Quran tajweed and tafsir by Abdelrahman Ahmed Ismail', function () {}));
-      s.appendChild(setRow('Website', 'www.mdluex.com', function () {}));
-      s.appendChild(setRow('Support & commercial use', 'hello@mdluex.com', function () {}));
+      s.appendChild(setRow('About', T('Mdluex IPTV {0} · by Mdluex Industries', Platform.version)));
+      s.appendChild(setRow('Thanks', 'Quran tajweed and tafsir by Abdelrahman Ahmed Ismail'));
+      s.appendChild(setRow('Quran', 'Quran data provided by Quran Foundation'));
+      s.appendChild(setRow('Website', 'www.mdluex.com'));
+      s.appendChild(setRow('Support & commercial use', 'hello@mdluex.com'));
       s.appendChild(setRow('Legal notice', T('Only a player – no content included'), legalWindow));
       // problems the app ran into on this TV (kept by App): shown so a user can send them for support
       var errs = []; try { errs = JSON.parse(localStorage.getItem('mdx-errors') || '[]'); } catch (e) {}
@@ -2071,7 +2252,7 @@
           if (it && it.a === 'clear') { try { localStorage.removeItem('mdx-errors'); } catch (e) {} redraw(); }
         });
       }));
-      App.setHints([{ key: 'OK', label: 'Change' }]);
+      App.setHints([{ key: 'OK', label: 'Change', when: function (el) { return !el._tells; } }]);
     }
   };
 })();
