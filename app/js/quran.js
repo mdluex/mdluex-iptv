@@ -22,7 +22,7 @@ var Quran = (function () {
       return getJSON((q.api || "https://apis.quran.foundation/content/api/v4") + path, ms, { "x-auth-token": q.token, "x-client-id": q.clientId })
         .then(null, function (e) {
           // (one thing it does not have is only that request's matter)
-          if (!/HTTP 40[04]/.test(String(e && e.message))) qfOffUntil = Date.now() + 10 * 60000;   // refused or unreachable: the public API for the next 10 minutes
+          if (!e || (e.http !== 400 && e.http !== 404)) qfOffUntil = Date.now() + 10 * 60000;   // refused or unreachable: the public API for the next 10 minutes
           return getJSON(API + path, ms);
         });
     }, function () { return getJSON(API + path, ms); });
@@ -238,7 +238,7 @@ var Quran = (function () {
     if (headers) opt.headers = headers;
     return fetch(url, opt)
       .then(function (r) {
-        if (!r.ok) throw new Error("HTTP " + r.status);
+        if (!r.ok) { var e = new Error("HTTP " + r.status); e.http = r.status; throw e; }
         return r.json();
       })
       .then(
@@ -246,11 +246,13 @@ var Quran = (function () {
           clearTimeout(t);
           return x;
         },
-        function () {
+        function (e) {
           clearTimeout(t);
-          throw new Error(
+          var err = new Error(
             T("Could not load the Quran. Check the internet connection.")
           );
+          err.http = e && e.http;          // (404: it is not there, which is no trouble with the connection)
+          throw err;
         }
       );
   }
@@ -293,7 +295,9 @@ var Quran = (function () {
     // that is undone once.)
     if (!p.plain1) { p.tajweed = false; p.tafsir = false; p.plain1 = true; }
     // from before 1.8: a text size in pixels, and repeat as on / off
-    if (!/^(large|largest|pages)$/.test(p.view)) p.view = Number(p.qsize) >= 76 ? 'largest' : 'large';
+    if (!/^(large|largest|pages)$/.test(p.view)) p.view = 'pages';
+    // two facing pages are the way the Quran opens. Whoever had another view from before that gets it once, too.
+    if (!p.pages1) { p.view = 'pages'; p.pages1 = true; }
     if (p.repeat === true) p.repeat = 'verse';
     if (!/^(verse|page|surah|x\d+)$/.test(String(p.repeat))) p.repeat = '';
     if (!Array.isArray(p.marks)) p.marks = [];
@@ -356,6 +360,34 @@ var Quran = (function () {
       /Chrome\/(\d+)/.exec(ua);
     return !eng || Number(eng[1]) < 56; // Tizen 4 has engine 56; Tizen 3 and 2.x older (or no version at all)
   }
+  /* Not every recording is timed in every surah: these have one or two without (checked for all 114 surahs of every
+     reciter in December 2026), and what is met later is added on the device. There the recitation plays, but the page
+     and the tafsir cannot follow it, so such reciters are not offered while tajweed or tafsir is on. */
+  var GAPS = { "idrees-abkar/r1": [33], "abdullah-ghailan/r1": [28], "muhammad-luhaidan/r1": [3], "muhammad-minshawi/r2": [21], "abdulrahman-shahat/r1": [41],
+    "abdulkareem-hazmi/r1": [4], "muhammad-faqih/r1": [53], "abdullah-qarafi/r1": [1, 2], "asim-luhaidan/r1": [3], "qf:168": [33] };
+  var GAPS_KEY = "mdx-qgaps";
+  function learned() { try { return JSON.parse(localStorage.getItem(GAPS_KEY) || "{}") || {}; } catch (e) { return {}; } }
+  function noteGap(id, ch) {
+    var l = learned();
+    if (l[id]) return;
+    l[id] = [ch];
+    try { localStorage.setItem(GAPS_KEY, JSON.stringify(l)); } catch (e) {}
+  }
+  // can the page follow this reciter through the whole Quran?
+  function follows(r) { return !GAPS[r.code || r.id] && !learned()[r.id]; }
+  /* The verses in the order of the recording. A few recordings carry stray labels: a verse named again in the middle
+     of a later one, for a word or two repeated. Those are left out, or the light would jump back and forth. */
+  function inOrder(verses) {
+    var out = [], hi = 0;
+    verses.slice().sort(function (a, b) { return a.from - b.from || a.n - b.n; }).forEach(function (v) {
+      var last = out[out.length - 1];
+      if (!(v.to > v.from)) return;
+      if (last && v.n < hi && v.from < last.to && v.to <= last.to) return;
+      hi = Math.max(hi, v.n);
+      out.push(v);
+    });
+    return out;
+  }
   var audioCache = {};
   function recitation(rid, ch) {
     var k = rid + ":" + ch;
@@ -371,7 +403,11 @@ var Quran = (function () {
         encodeURIComponent(ch);
       audioCache[k] = Promise.all([
         getJSON(mp3qBase),
-        getJSON(mp3qBase + "/ayah-timings"),
+        // no timings for this surah (404): it is played all the same, only nothing follows the voice
+        getJSON(mp3qBase + "/ayah-timings").catch(function (e) {
+          if (e && e.http === 404) return { data: { ayahs: [] } };
+          throw e;
+        }),
         getJSON(mp3qBase + "/word-timings").catch(function () {
           return null;
         }),
@@ -407,9 +443,10 @@ var Quran = (function () {
             });
           });
 
+          if (!ayahs.length) noteGap(selectedReciter.id, ch);
           return {
             url: file && file.url,
-            verses: ayahs
+            verses: inOrder(ayahs
               .filter(function (row) {
                 return Array.isArray(row) && Number(row[0]) > 0;
               })
@@ -421,7 +458,7 @@ var Quran = (function () {
                   to: Number(row[2]),
                   words: wordsByAyah[n] || [],
                 };
-              }),
+              })),
           };
         })
         .catch(function (error) {
@@ -438,13 +475,13 @@ var Quran = (function () {
           if (!f || !f.audio_url || !Array.isArray(ts)) throw new Error("Audio or verse timings are unavailable for this recitation");
           return {
             url: f.audio_url,
-            verses: ts.map(function (t) {
+            verses: inOrder(ts.map(function (t) {
               return {
                 n: Number(String(t.verse_key).split(":")[1]), from: Number(t.timestamp_from), to: Number(t.timestamp_to),
                 words: (t.segments || []).filter(function (g) { return Array.isArray(g) && g.length >= 3; })
                   .map(function (g) { return { p: Number(g[0]), from: Number(g[1]), to: Number(g[2]) }; })
               };
-            }).filter(function (v) { return v.n > 0; })
+            }).filter(function (v) { return v.n > 0; }))
           };
         })
         .then(null, function (error) { delete audioCache[k]; throw error; });
@@ -743,7 +780,7 @@ var Quran = (function () {
     return words;
   }
   return {
-    allReciters: allReciters, reciter: reciter, reciterName: reciterName, prefs: prefs, setPref: setPref,
+    allReciters: allReciters, reciter: reciter, reciterName: reciterName, follows: follows, prefs: prefs, setPref: setPref,
     textOnly: oldTvEngine, colourPages: colourPages, colourTest: colourTest,
     tajweedTexts: tajweedTexts, tajweedWords: tajweedWords, hafsTokens: hafsTokens, hafsColoured: hafsColoured, _joinParts: joinParts,
     BASMALA_HAFS: BASMALA_HAFS, arNum: arNum, nameFont: qfSurahNameFont,

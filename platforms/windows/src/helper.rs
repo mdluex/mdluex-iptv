@@ -4,6 +4,11 @@
 //!          MP4: video copied when the PC can show it (H.264; HEVC/AV1 when the page says it can), otherwise
 //!          converted to H.264; any sound converted to stereo AAC. One FFmpeg = one connection to the provider.
 //! /info  — what FFmpeg found in the stream: length, video, audio and subtitle tracks with their languages and names.
+//! /part  — the same stream in short pieces that end (/play?parts=1 first), for a PC where something between the
+//!          helper and the window (a "web shield") holds back an answer that never ends.
+//! /via   — the stream as the window fetches it, for a PC where FFmpeg's own connection is held (a firewall, a VPN or
+//!          proxy only the browser uses): FFmpeg reads from here, the page asks /via-next what to fetch and hands the
+//!          bytes over with /via-head, /via-data and /via-end.
 //! /cues  — subtitle lines of the chosen track, written by the same FFmpeg as WebVTT while it plays.
 //! /fetch — a request the page itself may not make (a Stalker portal's MAC cookie).
 use once_cell::sync::Lazy;
@@ -16,7 +21,10 @@ use std::{
     os::windows::process::CommandExt,
     path::PathBuf,
     process::{Child, Command, Stdio},
-    sync::{mpsc, Arc},
+    sync::{
+        atomic::{AtomicU16, AtomicU64, Ordering},
+        mpsc, Arc,
+    },
     thread,
     time::Duration,
 };
@@ -64,6 +72,8 @@ struct Info {
     converting: bool,
     exited: bool,
     error: String,
+    /// how much FFmpeg has made for the window
+    bytes: u64,
 }
 
 struct Session {
@@ -71,11 +81,21 @@ struct Session {
     info: Arc<Mutex<Info>>,
     child: Arc<Mutex<Option<Child>>>,
     vtt: PathBuf,
+    parts: Arc<Mutex<Option<Pipe>>>,
 }
 
+static PORT: AtomicU16 = AtomicU16::new(0);
+/// why FFmpeg could not even be started (missing, or stopped by an antivirus); empty when it could
+static NO_START: Lazy<Mutex<String>> = Lazy::new(|| Mutex::new(String::new()));
 static CURRENT: Lazy<Mutex<Option<Session>>> = Lazy::new(|| Mutex::new(None));
 
 fn ffmpeg() -> PathBuf {
+    // for development: another FFmpeg (or something standing in for a blocked one)
+    if std::env::var_os("MDLUEX_DEBUG_PORT").is_some() {
+        if let Some(p) = std::env::var_os("MDLUEX_FFMPEG") {
+            return PathBuf::from(p);
+        }
+    }
     let here = std::env::current_exe().ok().and_then(|p| p.parent().map(|d| d.join("ffmpeg.exe")));
     match here {
         Some(p) if p.exists() => p,
@@ -88,7 +108,9 @@ pub fn start() -> Option<u16> {
     for port in 47823u16..47833 {
         if let Ok(server) = Server::http(("127.0.0.1", port)) {
             let server = Arc::new(server);
-            for _ in 0..8 {
+            PORT.store(port, Ordering::Relaxed);
+            // (a stream being played, one being fetched and a waiting question each keep one busy)
+            for _ in 0..24 {
                 let s = server.clone();
                 thread::spawn(move || {
                     for req in s.incoming_requests() {
@@ -103,11 +125,28 @@ pub fn start() -> Option<u16> {
 }
 
 pub fn stop_all() {
-    if let Some(s) = CURRENT.lock().take() {
+    stop(None);
+}
+
+/// Ends the stream being played; with a number, only if it is still that one (the page may already have asked for the
+/// next, and its "stop" for the old one can arrive after it).
+fn stop(id: Option<&str>) {
+    let old = {
+        let mut cur = CURRENT.lock();
+        if id.is_some() && cur.as_ref().map(|s| s.id.as_str()) != id {
+            return;
+        }
+        cur.take()
+    };
+    if let Some(s) = old {
         if let Some(mut c) = s.child.lock().take() {
             let _ = c.kill();
+            let _ = c.wait();       // its connection to the provider is closed now
         }
     }
+    let mut v = VIA.lock();
+    v.asked.clear();
+    v.open.clear();
 }
 
 pub fn message_box(text: &str) {
@@ -160,8 +199,24 @@ fn handle(mut req: Request) {
             let v = cues(q.get("id").map(String::as_str).unwrap_or(""), q.get("from").and_then(|x| x.parse().ok()).unwrap_or(0));
             send_json(req, v)
         }
+        "/part" => {
+            let q = query(&url);
+            part(req, q.get("id").map(String::as_str).unwrap_or(""))
+        }
+        "/via" => via(req),
+        "/via-next" => {
+            let v = via_next(query(&url).get("id").map(String::as_str).unwrap_or(""));
+            send_json(req, v)
+        }
+        "/via-head" | "/via-data" | "/via-end" => {
+            let id = query(&url).get("r").and_then(|x| x.parse().ok()).unwrap_or(0);
+            let mut body = vec![];
+            let _ = req.as_reader().take(16 * 1024 * 1024).read_to_end(&mut body);
+            let ok = via_give(&path, id, body);
+            send_json(req, json!({ "ok": ok }))
+        }
         "/stop" => {
-            stop_all();
+            stop(query(&url).get("id").map(String::as_str));
             send_json(req, json!({ "ok": true }))
         }
         "/fetch" => {
@@ -209,13 +264,13 @@ fn text_sub(codec: &str) -> bool {
 
 fn info_json(id: &str) -> Value {
     let cur = CURRENT.lock();
-    let Some(s) = cur.as_ref().filter(|s| s.id == id) else { return json!({ "missing": true }) };
+    let Some(s) = cur.as_ref().filter(|s| s.id == id) else { return json!({ "missing": true, "nostart": *NO_START.lock() }) };
     let i = s.info.lock();
     json!({
         "probed": i.probed, "duration": i.duration, "video": i.video, "width": i.width, "height": i.height,
         "audio": i.audio.iter().enumerate().map(|(n, t)| t.json(n, false)).collect::<Vec<_>>(),
         "subs": i.subs.iter().enumerate().map(|(n, t)| t.json(n, text_sub(&t.codec))).collect::<Vec<_>>(),
-        "converting": i.converting, "exited": i.exited, "error": i.error,
+        "converting": i.converting, "exited": i.exited, "error": i.error, "bytes": i.bytes,
     })
 }
 
@@ -295,14 +350,19 @@ fn ffmpeg_args(o: &Opts, convert_video: bool, vtt: &PathBuf) -> Vec<String> {
 }
 
 fn spawn(args: &[String]) -> Option<Child> {
-    Command::new(ffmpeg())
+    let r = Command::new(ffmpeg())
         .args(args)
         .stdin(Stdio::null())
         .stdout(Stdio::piped())
         .stderr(Stdio::piped())
         .creation_flags(NO_WINDOW)
-        .spawn()
-        .ok()
+        .spawn();
+    *NO_START.lock() = match &r {
+        Ok(_) => String::new(),
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => "missing".into(),
+        Err(e) => e.to_string(),
+    };
+    r.ok()
 }
 
 /// Reads FFmpeg's report: the input's length and tracks, then sends the video codec once it knows it.
@@ -406,9 +466,128 @@ impl Read for Pipe {
     }
 }
 
+/* ---- the stream as the window fetches it ---- */
+
+struct ViaHead {
+    status: u16,
+    length: Option<usize>,
+    range: String,
+    kind: String,
+}
+struct ViaOpen {
+    head: Option<mpsc::Sender<ViaHead>>,
+    body: mpsc::SyncSender<Vec<u8>>,
+}
+#[derive(Default)]
+struct Via {
+    id: String,
+    url: String,
+    asked: Vec<(u64, String)>,
+    open: std::collections::HashMap<u64, ViaOpen>,
+}
+static VIA: Lazy<Mutex<Via>> = Lazy::new(|| Mutex::new(Via::default()));
+static VIA_NO: AtomicU64 = AtomicU64::new(1);
+
+/// FFmpeg asks for the stream (from some place in it): the page is told, and what it brings is passed on.
+fn via(req: Request) {
+    let range = req.headers().iter().find(|h| h.field.equiv("Range")).map(|h| h.value.to_string()).unwrap_or_default();
+    let id = VIA_NO.fetch_add(1, Ordering::Relaxed);
+    let (htx, hrx) = mpsc::channel();
+    let (btx, brx) = mpsc::sync_channel(16);
+    {
+        let mut v = VIA.lock();
+        v.open.insert(id, ViaOpen { head: Some(htx), body: btx });
+        v.asked.push((id, range));
+    }
+    let Ok(h) = hrx.recv_timeout(Duration::from_secs(60)) else {
+        VIA.lock().open.remove(&id);
+        let _ = req.respond(Response::from_string("no answer").with_status_code(504));
+        return;
+    };
+    let mut heads = vec![header("Accept-Ranges", "bytes")];
+    for (k, v) in [("Content-Type", &h.kind), ("Content-Range", &h.range)] {
+        if let (false, Ok(x)) = (v.is_empty(), Header::from_bytes(k.as_bytes(), v.as_bytes())) {
+            heads.push(x);
+        }
+    }
+    let r = Response::new(h.status.into(), heads, Pipe { rx: brx, buf: vec![], pos: 0 }, h.length, None);
+    // (without a threshold a known length would be sent as it is; an unknown one goes in chunks)
+    let _ = req.respond(r.with_chunked_threshold(usize::MAX));
+    VIA.lock().open.remove(&id);
+}
+
+/// What the page should fetch next for this stream; waits a little for a question to come. (A leftover wait of the
+/// stream before a jump must not take the new one's question.)
+fn via_next(id: &str) -> Value {
+    for _ in 0..80 {
+        {
+            let mut v = VIA.lock();
+            if v.id == id && !v.asked.is_empty() {
+                let (id, range) = v.asked.remove(0);
+                return json!({ "r": id, "url": v.url, "range": range });
+            }
+        }
+        thread::sleep(Duration::from_millis(50));
+    }
+    json!({})
+}
+
+/// The page brings the answer's head, a piece of it, or its end. False: nobody wants it any more.
+fn via_give(what: &str, id: u64, body: Vec<u8>) -> bool {
+    if what == "/via-end" {
+        return VIA.lock().open.remove(&id).is_some();
+    }
+    if what == "/via-head" {
+        let v: Value = serde_json::from_slice(&body).unwrap_or(Value::Null);
+        let head = ViaHead {
+            status: v["status"].as_u64().unwrap_or(502) as u16,
+            length: v["length"].as_u64().map(|x| x as usize),
+            range: v["range"].as_str().unwrap_or("").into(),
+            kind: v["type"].as_str().unwrap_or("").into(),
+        };
+        let tx = VIA.lock().open.get_mut(&id).and_then(|o| o.head.take());
+        return tx.map(|t| t.send(head).is_ok()).unwrap_or(false);
+    }
+    // (sent outside the lock: it waits while FFmpeg is busy, which is what slows the page down to the video's pace)
+    let tx = VIA.lock().open.get(&id).map(|o| o.body.clone());
+    tx.map(|t| t.send(body).is_ok()).unwrap_or(false)
+}
+
+/// The next piece of the stream: what is there, at most about 1 MB; an empty one after a while without any.
+fn part(req: Request, id: &str) {
+    let pipe = {
+        let cur = CURRENT.lock();
+        cur.as_ref().filter(|s| s.id == id).map(|s| s.parts.clone())
+    };
+    let (mut data, mut end) = (vec![], pipe.is_none());
+    if let Some(p) = pipe {
+        if let Some(p) = p.lock().as_mut() {
+            match p.rx.recv_timeout(Duration::from_secs(4)) {
+                Ok(b) => data = b,
+                Err(mpsc::RecvTimeoutError::Timeout) => {}
+                Err(_) => end = true,
+            }
+            while !data.is_empty() && data.len() < 1_000_000 {
+                match p.rx.try_recv() {
+                    Ok(b) => data.extend(b),
+                    Err(_) => break,
+                }
+            }
+        }
+    }
+    let r = Response::from_data(data)
+        .with_header(header("Content-Type", "application/octet-stream"))
+        .with_header(header("Cache-Control", "no-store"))
+        .with_header(header("Access-Control-Allow-Origin", "*"))
+        .with_header(header("Access-Control-Expose-Headers", "X-End"))
+        .with_header(header("X-End", if end { "1" } else { "0" }));
+    let _ = req.respond(r);
+}
+
 fn play(req: Request, q: std::collections::HashMap<String, String>) {
     let id = q.get("id").cloned().unwrap_or_default();
-    let o = Opts {
+    let in_parts = q.get("parts").map(|x| x == "1").unwrap_or(false);
+    let mut o = Opts {
         url: q.get("u").cloned().unwrap_or_default(),
         ss: q.get("ss").and_then(|x| x.parse().ok()).unwrap_or(0.0),
         audio: q.get("a").and_then(|x| x.parse().ok()).unwrap_or(0),
@@ -422,19 +601,25 @@ fn play(req: Request, q: std::collections::HashMap<String, String>) {
     }
     // one stream at a time: the previous one (and its connection to the provider) ends first
     stop_all();
+    if q.get("via").map(|x| x == "1").unwrap_or(false) {
+        let mut v = VIA.lock();
+        v.id = id.clone();
+        v.url = std::mem::replace(&mut o.url, format!("http://127.0.0.1:{}/via?id={}", PORT.load(Ordering::Relaxed), id));
+    }
     let vtt = std::env::temp_dir().join(format!("mdluex-subs-{}.vtt", std::process::id()));
     let _ = std::fs::remove_file(&vtt);
     let info = Arc::new(Mutex::new(Info::default()));
     let child_slot: Arc<Mutex<Option<Child>>> = Arc::new(Mutex::new(None));
+    let parts: Arc<Mutex<Option<Pipe>>> = Arc::new(Mutex::new(None));
     let (dtx, drx) = mpsc::channel::<String>();
     let Some(mut child) = spawn(&ffmpeg_args(&o, false, &vtt)) else {
-        let _ = req.respond(Response::from_string("FFmpeg is missing").with_status_code(500));
+        let _ = req.respond(Response::from_string("FFmpeg could not be started").with_status_code(500));
         return;
     };
     watch_stderr(&mut child, info.clone(), true, Some(dtx));
     let mut out1 = child.stdout.take();
     *child_slot.lock() = Some(child);
-    *CURRENT.lock() = Some(Session { id: id.clone(), info: info.clone(), child: child_slot.clone(), vtt: vtt.clone() });
+    *CURRENT.lock() = Some(Session { id: id.clone(), info: info.clone(), child: child_slot.clone(), vtt: vtt.clone(), parts: parts.clone() });
 
     let (tx, rx) = mpsc::sync_channel::<Vec<u8>>(48);
     let slot = child_slot.clone();
@@ -465,6 +650,7 @@ fn play(req: Request, q: std::collections::HashMap<String, String>) {
             match out.read(&mut buf) {
                 Ok(0) | Err(_) => break,
                 Ok(n) => {
+                    info.lock().bytes += n as u64;
                     if tx.send(buf[..n].to_vec()).is_err() {
                         // the window stopped reading (seek, another video, closed): end this FFmpeg
                         if let Some(mut c) = slot.lock().take() { let _ = c.kill(); }
@@ -474,6 +660,11 @@ fn play(req: Request, q: std::collections::HashMap<String, String>) {
             }
         }
     });
+    if in_parts {
+        *parts.lock() = Some(Pipe { rx, buf: vec![], pos: 0 });
+        send_json(req, json!({ "ok": true }));
+        return;
+    }
     let r = Response::new(
         200.into(),
         vec![header("Content-Type", "video/mp4"), header("Cache-Control", "no-store"), header("Access-Control-Allow-Origin", "*")],

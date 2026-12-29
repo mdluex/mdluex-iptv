@@ -20,9 +20,15 @@ enum Ui {
     Exit,
 }
 
+/// for development: MDLUEX_DEBUG_PORT=9223 lets scripts connect to the page. Such a run is kept apart from the
+/// installed app: its own saved data, a small window, and the shortcuts are left alone.
+fn debug_port() -> Option<String> {
+    std::env::var("MDLUEX_DEBUG_PORT").ok().filter(|p| !p.is_empty() && p.chars().all(|c| c.is_ascii_digit()))
+}
+
 fn data_dir() -> PathBuf {
     let base = std::env::var_os("LOCALAPPDATA").map(PathBuf::from).unwrap_or_else(std::env::temp_dir);
-    let d = base.join("MdluexIPTV");
+    let d = base.join(match debug_port() { Some(p) => format!("MdluexIPTV-debug-{p}"), None => "MdluexIPTV".into() });
     let _ = std::fs::create_dir_all(&d);
     d
 }
@@ -35,11 +41,8 @@ fn icon() -> Option<Icon> {
 
 fn browser_args() -> String {
     let mut a = "--disable-web-security --autoplay-policy=no-user-gesture-required --disable-features=msWebOOUI,msPdfOOUI".to_string();
-    // for development: MDLUEX_DEBUG_PORT=9223 lets DevTools / scripts connect to the page
-    if let Ok(p) = std::env::var("MDLUEX_DEBUG_PORT") {
-        if p.chars().all(|c| c.is_ascii_digit()) {
-            a.push_str(&format!(" --remote-debugging-port={p}"));
-        }
+    if let Some(p) = debug_port() {
+        a.push_str(&format!(" --remote-debugging-port={p}"));
     }
     a
 }
@@ -117,20 +120,21 @@ fn main() {
     let quran_start = std::env::args().any(|a| a == "--quran");
     // the first run makes the "Mdluex Quran" shortcuts (later only the Settings switch changes them)
     let made = data.join("quran-shortcut-made");
-    if !made.exists() {
+    let debug = debug_port().is_some();
+    if !debug && !made.exists() {
         set_quran_shortcut(true);
         let _ = std::fs::write(&made, b"1");
     }
     let quran_on = quran_shortcut_exists();
     // the app's folder may have moved (a new version unzipped elsewhere): point the shortcuts at this copy
-    if quran_on { std::thread::spawn(|| set_quran_shortcut(true)); }
+    if quran_on && !debug { std::thread::spawn(|| set_quran_shortcut(true)); }
     let event_loop = EventLoopBuilder::<Ui>::with_user_event().build();
     let proxy = event_loop.create_proxy();
     let window = WindowBuilder::new()
         .with_title("Mdluex IPTV")
-        .with_maximized(true)
+        .with_maximized(!debug)
         // starts in full screen; Esc leaves it (the page asks for that, see platform.js)
-        .with_fullscreen(Some(Fullscreen::Borderless(None)))
+        .with_fullscreen(if debug { None } else { Some(Fullscreen::Borderless(None)) })
         .with_inner_size(LogicalSize::new(1280.0, 720.0))
         .with_min_inner_size(LogicalSize::new(800.0, 450.0))
         .with_window_icon(icon())

@@ -378,12 +378,13 @@ var PlayerUI = (function () {
       },
       time: function (t) { if (!S) return; if (t > 0) S.lastPos = t; updateBar(); save(false); maybeShowNextUp(); },
       end: function () { onEnded(); },
-      error: function (msg) { onError(msg); },
+      error: function (msg, final) { onError(msg, final); },
       subtitle: function (t) { var b = $('subtitle-box'); b.innerHTML = ''; if (t) { var sp = h('span', { dir: 'auto' }); subNodes(t, sp); if (sp.textContent.trim()) b.appendChild(sp); } },
       toast: App.toast
     });
   }
-  function onError(msg) {
+  // final: every way was already tried, so trying the same again by itself would only be more waiting
+  function onError(msg, final) {
     if (!S) return;
     if (S.kind === 'yt' && yt.direct && !S.ytEmbedded) {
       S.ytEmbedded = true;
@@ -397,7 +398,7 @@ var PlayerUI = (function () {
        itself, up to 3 times with growing waits, and continues from the same moment; only then the error shows. */
     /* A channel that fails before it ever played: first try the other format (TS <-> HLS) at once. Some providers
        now answer TS addresses with HLS; the one that works is then kept for this server. */
-    if (S.kind === 'live' && S.channel && S.readyCh !== S.channel.id && S.fmtFlipped !== S.channel.id && App.api && App.api.setLiveFormat) {
+    if (!final && S.kind === 'live' && S.channel && S.readyCh !== S.channel.id && S.fmtFlipped !== S.channel.id && App.api && App.api.setLiveFormat) {
       S.fmtFlipped = S.channel.id;
       S.fmtTry = { ch: S.channel.id, f: liveFmt() === 'ts' ? 'm3u8' : 'ts' };
       retryLater(function () { startStream(0); }, 300);
@@ -406,7 +407,7 @@ var PlayerUI = (function () {
     // the other format failed too: go back to the usual one for the normal retries
     if (S.kind === 'live' && S.channel && S.fmtTry && S.fmtTry.ch === S.channel.id) S.fmtTry = null;
     var n = S.errTries = (S.errTries || 0) + 1;
-    if (S.kind !== 'yt' && n <= 3) {
+    if (!final && S.kind !== 'yt' && n <= 3) {
       clearTimeout(S.okTimer);
       var at = S.kind === 'live' ? 0 : (S.lastPos || curTime() || 0);
       App.toast(n === 1 ? 'Reconnecting…' : T('Reconnecting… ({0} of 3)', n));

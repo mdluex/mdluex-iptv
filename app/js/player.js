@@ -1,7 +1,11 @@
 /* Video engine: Samsung AVPlay on the TV, HTML5 video in a browser, and a simulated player for demo mode. */
 var Player = (function () {
   var cb = {};
-  function emit(name, v) { if (cb[name]) cb[name](v); }
+  function emit(name, v, x) {
+    // Windows, the window playing an address itself: a failure before the picture came only means "the next way"
+    if (name === 'error' && !x && impl === PC && pc.direct && !pc.ready) { pc.ss = pc.at || 0; pcNext(pc.sid); return; }
+    if (cb[name]) cb[name](v, x);
+  }
   function hasAV() { return typeof webapis !== 'undefined' && webapis.avplay; }
   /* 4K TV? Then AVPlay must be told, or 4K movies are refused or played at a lower resolution. Asked once. */
   var uhd = null;
@@ -115,11 +119,11 @@ var Player = (function () {
   }
 
   /* ---------- Samsung AVPlay ---------- */
-  function avLetGo() {
+  function avLetGo(tok) {
     if (AV.prep) AV.prep.dead = true;
     AV.prep = null; clearTimeout(AV.prepT);
     if (AV.closing) return;
-    AV.closing = true;
+    AV.closing = tok || true;                  // (the number: whose seek is being waited for)
     clearTimeout(AV.closeT);
     AV.closeT = setTimeout(avClosed, 10000);   // a server that never answers: close anyway
   }
@@ -154,15 +158,17 @@ var Player = (function () {
     tok: 0,
     openNow: function (url, startMs, opts, plain) {
       AV.url = url; AV.opts = opts;
+      var wasSeeking = AV.seeking && AV.seekTok;
       AV.seeking = false; AV.seekNext = null; clearTimeout(AV.seekT);
+      AV.now = startMs || 0; AV.len = 0; AV.lenAt = 0; AV.buf = false; AV.isPaused = false;
       var av = webapis.avplay, self = this;
       opts = opts || {};
       /* Closing the TV's player while it is still opening a stream blocks the whole app until the server answers
          (Back pressed before a movie or channel appeared froze everything). So a stream that is still opening is
          only marked as no longer wanted: it is closed when the TV reports it opened or failed (or after 10 s at
          the latest), and what was asked for meanwhile starts then. */
-      if (AV.prep) avLetGo();
-      if (AV.closing) { AV.queued = function () { self.openNow(url, startMs, opts, plain); }; emit('buffering', true); return; }
+      if (AV.prep || wasSeeking) avLetGo(wasSeeking);
+      if (AV.closing) { AV.queued = function () { self.openNow(url, AV.seekNext != null ? AV.seekNext : startMs, opts, plain); }; emit('buffering', true); return; }
       // 4K mode: movies and episodes, and live channels named 4K/UHD (some ordinary live streams refuse it)
       var want4k = !plain && uhdPanel() && (!opts.live || /\b(4k|uhd|2160p?)\b/i.test(opts.title || ''));
       try { av.stop(); } catch (e) {} try { av.close(); } catch (e) {}
@@ -178,10 +184,13 @@ var Player = (function () {
         // adaptive (HLS) streams: start at the best quality instead of the lowest; it still steps down on a slow line
         if (/\.m3u8(\?|$)/i.test(url)) { try { av.setStreamingProperty('ADAPTIVE_INFO', 'STARTBITRATE=HIGHEST'); } catch (e) {} }
         av.setListener({
-          onbufferingstart: function () { emit('buffering', true); },
+          onbufferingstart: function () { AV.buf = true; emit('buffering', true); },
           onbufferingprogress: function () {},
-          onbufferingcomplete: function () { emit('buffering', false); },
-          oncurrentplaytime: function (t) { emit('time', t); },
+          onbufferingcomplete: function () { AV.buf = false; if (!AV.seeking) emit('buffering', false); },
+          oncurrentplaytime: function (t) {
+            if (AV.busy()) return;                 // (a last report from before the jump)
+            AV.now = t; AV.ticks++; emit('time', t);
+          },
           onstreamcompleted: function () { emit('end'); },
           onerror: function (e) { emit('error', T('Playback error: {0}', e)); },
           onevent: function () {},
@@ -204,19 +213,29 @@ var Player = (function () {
         av.prepareAsync(function () {
           if (AV.prep === prep) { AV.prep = null; clearTimeout(AV.prepT); }
           if (prep.dead) { avClosed(); return; }
-          emit('buffering', false);
+          // (a jump asked for while it was opening: it starts there)
+          var myTok = AV.tok, from = AV.seekNext != null ? AV.seekNext : startMs || 0, gone = false;
+          AV.seekNext = null; AV.now = from;
           var go = function () {
-            try { av.play(); } catch (e) { emit('error', T('Could not start: {0}', e.message)); }
+            if (AV.closing === myTok) { setTimeout(avClosed, 0); return; }     // left while it went to the resume point
+            if (gone || myTok !== AV.tok) return;
+            gone = true; clearTimeout(AV.seekT); AV.seeking = false;
+            emit('buffering', false);
+            try { av.play(); if (AV.isPaused) av.pause(); } catch (e) { emit('error', T('Could not start: {0}', e.message)); }
             emit('ready');
-            var myTok = AV.tok, from = startMs || 0;
+            var ticks = AV.ticks;
             clearTimeout(AV.stallT);
             AV.stallT = setTimeout(function () {
-              if (myTok !== AV.tok) return;
-              var st = '', t = 0; try { st = av.getState(); t = av.getCurrentTime(); } catch (e) {}
-              if (st !== 'PAUSED' && t <= from + 500) emit('error', T('The stream did not start'));
+              if (myTok === AV.tok && !AV.isPaused && !AV.busy() && AV.ticks === ticks) emit('error', T('The stream did not start'));
             }, 15000);
+            if (AV.seekNext != null) setTimeout(function () { if (myTok === AV.tok && AV.seekNext != null) AV.seek(AV.seekNext); }, 400);
           };
-          if (startMs > 0) { try { av.seekTo(startMs, go, go); } catch (e) { go(); } } else go();
+          if (from > 0) {
+            AV.seeking = true; AV.seekTok = myTok;
+            clearTimeout(AV.seekT); AV.seekT = setTimeout(go, 12000);          // no answer at all: play from where it is
+            var land = function () { setTimeout(go, 0); };
+            try { av.seekTo(from, land, land); } catch (e) { go(); }
+          } else go();
         }, function (e) {
           if (AV.prep === prep) { AV.prep = null; clearTimeout(AV.prepT); }
           if (prep.dead) { avClosed(); return; }
@@ -226,20 +245,25 @@ var Player = (function () {
         });
       } catch (e) { emit('error', T('Could not open the stream ({0})', e.message)); }
     },
-    paused: function () { try { return webapis.avplay.getState() === 'PAUSED'; } catch (e) { return false; } },
-    play: function () { try { webapis.avplay.play(); } catch (e) {} },
-    pause: function () { try { webapis.avplay.pause(); } catch (e) {} },
+    paused: function () { if (AV.busy()) return AV.isPaused; try { return webapis.avplay.getState() === 'PAUSED'; } catch (e) { return false; } },
+    play: function () { AV.isPaused = false; if (AV.busy()) return; try { webapis.avplay.play(); } catch (e) {} },
+    pause: function () { AV.isPaused = true; if (AV.busy()) return; try { webapis.avplay.pause(); } catch (e) {} },
     /* A seek on the TV's player can freeze the picture for good (mostly a step back: the server has to send an
        earlier part again, and with some files the player never restarts). So: one seek at a time (a second one
        asked meanwhile is done after it, never dropped), the loading ring while it works, and a watch on the result:
        when the seek fails, never answers, or the time does not move afterwards, the video is opened again at that
-       moment, which always lands exactly. */
+       moment, which always lands exactly.
+       And while it works the player is asked nothing at all: its functions answer only when the server has, and until
+       then the whole app stood still (a jump to near the start, then a step back). Time, length and pause are the
+       app's own notes meanwhile. The next seek does not start from inside the answer to the last one either: the
+       player gets a moment, and has loaded, first. */
     seek: function (ms) {
       ms = Math.max(0, Math.floor(ms));
-      if (AV.seeking) { AV.seekNext = ms; return; }
-      var av = webapis.avplay, my = AV.tok, done = false, wasPaused = false;
-      try { wasPaused = av.getState() === 'PAUSED'; } catch (e) {}
-      AV.seeking = true; AV.seekNext = null;
+      AV.now = ms;
+      if (AV.seeking || AV.prep || AV.closing) { AV.seekNext = ms; return; }   // (still opening: it starts there)
+      var av = webapis.avplay, my = AV.tok, done = false;
+      AV.isPaused = AV.paused();
+      AV.seeking = true; AV.seekTok = my; AV.seekNext = null; AV.buf = false;
       clearTimeout(AV.seekT); clearTimeout(AV.stallT);
       emit('buffering', true);
       function reopen() {
@@ -248,39 +272,62 @@ var Player = (function () {
         var to = AV.seekNext != null ? AV.seekNext : ms; AV.seekNext = null;
         AV.openNow(AV.url, to, AV.opts || {}, false);
       }
+      function settled() {
+        if (my !== AV.tok) return;
+        AV.seeking = false;
+        var n = AV.seekNext; AV.seekNext = null;
+        if (n != null && Math.abs(n - ms) > 700) { AV.seek(n); return; }
+        emit('buffering', AV.buf);
+        if (AV.isPaused) { try { av.pause(); } catch (e) {} return; }
+        try { if (av.getState() === 'PAUSED') av.play(); } catch (e) {}
+        // it says it is playing: the time must move within a few seconds
+        var ticks = AV.ticks;
+        AV.seekT = setTimeout(function () {
+          if (my !== AV.tok || AV.seeking || AV.isPaused || AV.ticks !== ticks) return;
+          reopen();
+        }, 9000);
+      }
       function finish(ok) {
+        if (AV.closing === my) { setTimeout(avClosed, 0); return; }     // left meanwhile: now it can be closed without a wait
         if (done || my !== AV.tok) return;
         done = true; clearTimeout(AV.seekT);
-        if (!ok) { reopen(); return; }
-        AV.seeking = false;
-        if (AV.seekNext != null) { var n = AV.seekNext; AV.seekNext = null; AV.seek(n); return; }
-        emit('buffering', false);
-        if (wasPaused) return;
-        // it says it is playing: the time must move within a few seconds
-        var t0 = -1; try { t0 = av.getCurrentTime(); } catch (e) {}
-        AV.seekT = setTimeout(function () {
-          if (my !== AV.tok || AV.seeking) return;
-          var st = '', t1 = -1; try { st = av.getState(); t1 = av.getCurrentTime(); } catch (e) {}
-          if (st === 'PLAYING' && t1 === t0) reopen();
-        }, 9000);
+        if (!ok) { setTimeout(reopen, 0); return; }
+        var t0 = Date.now();
+        (function wait() {
+          AV.seekT = setTimeout(function () {
+            if (my !== AV.tok) return;
+            if (AV.buf && Date.now() - t0 < 2500) { wait(); return; }
+            settled();
+          }, AV.buf ? 150 : 300);
+        })();
       }
       try { av.seekTo(ms, function () { finish(true); }, function () { finish(false); }); }
       catch (e) { finish(false); return; }
-      AV.seekT = setTimeout(function () { finish(false); }, 12000);   // no answer at all
+      if (!done) AV.seekT = setTimeout(function () { finish(false); }, 12000);   // no answer at all
     },
-    time: function () { try { return webapis.avplay.getCurrentTime(); } catch (e) { return 0; } },
-    duration: function () { try { return webapis.avplay.getDuration(); } catch (e) { return 0; } },
+    now: 0, len: 0, lenAt: 0, ticks: 0, buf: false, isPaused: false,
+    busy: function () { return !!(AV.seeking || AV.prep || AV.closing); },
+    time: function () { return AV.now; },
+    duration: function () {
+      if (AV.len > 0 || AV.busy() || Date.now() - AV.lenAt < 2000) return AV.len;
+      AV.lenAt = Date.now();
+      try { AV.len = webapis.avplay.getDuration() || 0; } catch (e) {}
+      return AV.len;
+    },
     stop: function () {
+      var seeking = AV.seeking, my = AV.seekTok;
       AV.tok++;
       AV.seeking = false; AV.seekNext = null; clearTimeout(AV.seekT); clearTimeout(AV.stallT);
       AV.queued = null;
       document.getElementById('av-player').style.display = 'none';
-      if (AV.prep) { avLetGo(); return; }   // still opening: closed when the TV answers (see openNow)
+      if (AV.prep || seeking) { avLetGo(my); return; }   // still opening or seeking: closed when the TV answers (see openNow)
       if (AV.closing) return;
       try { webapis.avplay.stop(); } catch (e) {} try { webapis.avplay.close(); } catch (e) {}
     },
     tracks: function () {
       var out = { audio: [], text: [] }, na = 0, nt = 0;
+      if (AV.busy()) return AV.known && AV.known.url === AV.url ? AV.known.t : out;
+      AV.known = { url: AV.url, t: out };
       try {
         webapis.avplay.getTotalTrackInfo().forEach(function (t) {
           var info = {}; try { info = JSON.parse(t.extra_info); } catch (e) {}
@@ -305,6 +352,7 @@ var Player = (function () {
       return out;
     },
     selectTrack: function (type, index) {
+      if (AV.busy()) { var my = AV.tok; setTimeout(function () { if (my === AV.tok) AV.selectTrack(type, index); }, 500); return; }
       try {
         if (type === 'TEXT' && index < 0) { webapis.avplay.setSilentSubtitle(true); emit('subtitle', ''); return; }
         if (type === 'TEXT') webapis.avplay.setSilentSubtitle(false);
@@ -312,6 +360,7 @@ var Player = (function () {
       } catch (e) { emit('toast', 'Could not switch track'); }
     },
     resync: function () {
+      if (AV.busy()) return;
       try {
         var av = webapis.avplay, st = av.getState();
         if (st !== 'PLAYING' && st !== 'PAUSED') return;
@@ -672,7 +721,8 @@ var Player = (function () {
      The helper (platforms/windows) plays a stream from a position with one audio track and, if chosen, writes the
      subtitles as text; a seek, another audio track or subtitles start it again from the current moment. */
   function hasPC() { return typeof MdxPC !== 'undefined'; }
-  var pc = { sid: 0, ss: 0, url: null, opts: {}, info: null, audio: 0, sub: -1, cues: [], next: 0, poll: null, ready: false, shown: '', dog: 0, direct: false, bad: 0 };
+  var pc = { sid: 0, ss: 0, url: null, opts: {}, info: null, audio: 0, sub: -1, cues: [], next: 0, poll: null, ready: false, shown: '', dog: 0, direct: false,
+    steps: [], step: 0, parts: false, via: null, fed: 0, first: 0, moved: 0, from: 0, why: '', noff: '', nostart: '', retried: false, leaving: 0, keep: false };
   function pcBase() { return 'http://127.0.0.1:' + MdxPC.port; }
   function pcGet(path, done) {
     var x = new XMLHttpRequest();
@@ -695,17 +745,23 @@ var Player = (function () {
     return name;
   }
   function pcStart(atMs) {
-    var my = ++pc.sid;
-    pc.ss = Math.max(0, (atMs || 0) / 1000); pc.ready = false; pc.cues = []; pc.next = 0; pc.shown = '';
-    clearInterval(pc.poll); clearTimeout(pc.dog); pc.direct = false;
+    var my = ++pc.sid, live = !!pc.opts.live;
+    var step = pc.steps[pc.step] || 'ff';
+    pc.ss = Math.max(0, (atMs || 0) / 1000); pc.ready = false; pc.cues = []; pc.next = 0; pc.shown = ''; pc.info = pc.keep ? pc.info : null;
+    pc.keep = false; pc.nostart = ''; pc.from = Date.now(); pc.moved = 0;
+    clearInterval(pc.poll); clearTimeout(pc.dog); pcViaStop();
     video = document.getElementById('html5-player');
+    if (pc.direct) H5.stop();
+    pc.direct = step === 'web';
+    emit('buffering', true);
+    if (step === 'web') { pcWeb(my); return; }
     video.style.display = 'block';
     video.onloadedmetadata = null;
     video.onwaiting = function () { if (my === pc.sid) emit('buffering', true); };
     video.onplaying = function () {
       if (my !== pc.sid) return;
       emit('buffering', false);
-      if (!pc.ready) { pc.ready = true; pc.bad = 0; clearTimeout(pc.dog); emit('ready'); }
+      if (!pc.ready) { pcWorked(); emit('ready'); }
     };
     video.ontimeupdate = function () {
       if (my !== pc.sid) return;
@@ -721,74 +777,252 @@ var Player = (function () {
     video.onended = function () {
       if (my !== pc.sid) return;
       var d = pc.info && pc.info.duration;
-      if (!pc.opts.live && d && pc.ss + video.currentTime >= d - 30) emit('end');
+      if (!live && d && pc.ss + video.currentTime >= d - 30) emit('end');
+      else if (!pc.ready) pcNext(my);
       else emit('error', T('The stream stopped. Reconnecting…'));
     };
     video.onerror = function () {
       if (my !== pc.sid) return;
-      // a live channel FFmpeg could not open: play it the way the Live TV preview does (the window's own HLS
-      // player), which some servers accept when FFmpeg is turned away
-      if (!pc.ready && !pc.webTried && pcWebFallback(my)) return;
-      emit('error', (pc.info && pc.info.error) || T('Could not open the stream ({0})', 'FFmpeg'));
+      if (!pc.ready) pcAsk(my, function () { pcNext(my); });
+      else emit('error', (pc.info && pc.info.error) || T('Could not open the stream ({0})', 'FFmpeg'));
     };
-    /* On some PCs FFmpeg never gets through (a firewall or antivirus holds it, while the window's own connection
-       is free): the picture then loaded for ever although the small Live TV preview played. So it is watched: if
-       FFmpeg has not even read the stream after a while, or has given up, the window plays the address itself, the
-       way the preview does. While FFmpeg is reading the stream (only slow to start), it is left to work. A PC where
-       this happened twice in a row is given much less time the next time. */
-    var waits = 0;
-    (function watch(ms) {
-      pc.dog = setTimeout(function () {
-        if (my !== pc.sid || pc.ready || pc.webTried) return;
-        var i = pc.info; waits++;
-        if (i && i.probed && !i.exited && waits < 8) { watch(5000); return; }
-        if (pcWebFallback(my)) return;
-        if ((i && i.exited) || waits >= 9) emit('error', (i && i.error) || T('Could not open the stream. If it happens with every video, allow FFmpeg (ffmpeg.exe, beside the app) in the firewall or antivirus of this PC.'));
-        else watch(5000);
-      }, ms);
-    })(pc.bad >= 2 ? 4000 : pc.opts.live ? 10000 : 15000);
-    emit('buffering', true);
-    video.src = pcBase() + '/play?id=' + my + '&u=' + encodeURIComponent(pc.url) + '&ss=' + pc.ss.toFixed(2) + '&a=' + pc.audio +
-      '&s=' + pc.sub + (pc.opts.live ? '&live=1' : '') + (canHevc() ? '&hevc=1' : '');
+    if (step === 'via') pcVia(my);
+    var ask = 'id=' + my + '&u=' + encodeURIComponent(pc.url) + '&ss=' + pc.ss.toFixed(2) + '&a=' + pc.audio +
+      '&s=' + pc.sub + (live ? '&live=1' : '') + (canHevc() ? '&hevc=1' : '') + (step === 'via' ? '&via=1' : '');
+    if (pc.parts) pcParts(my, ask);
+    else video.src = pcBase() + '/play?' + ask;
     var pr = video.play(); if (pr && pr.catch) pr.catch(function () {});
     // what the stream holds (length, tracks), and the subtitle lines as they are written
     var ticks = 0;
     pc.poll = setInterval(function () {
       if (my !== pc.sid) { return; }
       ticks++;
-      if (!pc.info || !pc.info.probed || ticks % 10 === 0) pcGet('/info?id=' + my, function (r) { if (r && !r.missing && my === pc.sid) pc.info = r; });
+      if (!pc.info || !pc.info.probed || !pc.ready || ticks % 10 === 0) pcAsk(my);
       if (pc.sub >= 0) pcGet('/cues?id=' + my + '&from=' + pc.next, function (r) {
         if (!r || my !== pc.sid) return;
         pc.cues = pc.cues.concat(r.cues || []); pc.next = r.next || pc.next;
       });
     }, 700);
+    pcWatch(my, step);
+  }
+  function pcAsk(my, then) {
+    pcGet('/info?id=' + my, function (r) {
+      if (my !== pc.sid) return;
+      if (r && !r.missing) {
+        if (r.probed && !(pc.info && pc.info.probed)) pc.moved = Date.now();
+        if (r.bytes && !(pc.info && pc.info.bytes)) pc.moved = pc.first = Date.now();
+        pc.info = r;
+      } else if (r && r.nostart) pc.nostart = r.nostart;
+      if (then) then();
+    });
+  }
+
+  /* ---- when the usual way does not work on this PC ----
+     On some PCs FFmpeg never gets through: a firewall or an antivirus holds its connection, or the PC reaches the
+     provider only through a VPN or proxy that programs other than the browser do not use. The window's own connection
+     works there (the small Live TV preview plays), and the picture used to load for ever. So there are three ways, and
+     when one brings nothing in a few seconds, the next is tried at the same moment of the video:
+       ff   FFmpeg opens the stream itself (the usual one)
+       via  the window fetches the stream and hands it to FFmpeg, which never touches the internet
+       web  the window plays the address itself (live channels as HLS, as the preview does; MP4 movies)
+     And "parts": the picture reaches the window in short pieces instead of one endless answer, for a PC where
+     something (a "web shield") waits for the answer to end before letting it through.
+     The way that worked is remembered for two days, so the next video starts at once. */
+  var PC_WAY = 'mdx_pc_way';
+  function pcWay() {
+    try { var w = JSON.parse(localStorage.getItem(PC_WAY) || 'null'); return w && Date.now() - w.t < 2 * 864e5 ? w : {}; } catch (e) { return {}; }
+  }
+  function pcSteps() {
+    var hls = isHls(pc.url), web = /^https?:/i.test(pc.url), w = pcWay()[pc.opts.live ? 'live' : 'vod'], list = ['ff'];
+    if (web && pc.opts.live) { if (pcHlsOf(pc.url)) list.push('web'); if (!hls) list.push('via'); }
+    else if (web) { if (!hls) list.push('via'); list.push('web'); }
+    if (w && list.indexOf(w) > 0) { list.splice(list.indexOf(w), 1); list.unshift(w); }
+    return list;
+  }
+  function pcWorked() {
+    pc.ready = true; clearTimeout(pc.dog);
+    var w = pcWay(), k = pc.opts.live ? 'live' : 'vod', s = pc.steps[pc.step];
+    if (pc.noff) emit('toast', T('Playing without FFmpeg: some movies have no sound this way. {0}', pcNoFf()));
+    // (the window plays an MKV without its Dolby sound: that way is only for when nothing else works)
+    if (pc.noff || (s === 'web' && !pc.opts.live && !/\.(mp4|m4v|mov|webm)(\?|#|$)/i.test(pc.url))) return;
+    if ((w[k] || 'ff') === s && !!w.parts === pc.parts) return;
+    w[k] = s; w.parts = pc.parts; w.t = Date.now();
+    try { localStorage.setItem(PC_WAY, JSON.stringify(w)); } catch (e) {}
+  }
+  function pcNoFf() {
+    return pc.noff === 'missing' ? T('ffmpeg.exe is missing. Unzip the whole folder of the app and open MdluexIPTV.exe from there; ffmpeg.exe has to stay beside it.')
+      : T('This PC did not allow ffmpeg.exe (beside the app) to start. Allow it in the antivirus, then try again.');
+  }
+  function pcWatch(my, step) {
+    pc.dog = setTimeout(function () {
+      if (my !== pc.sid || pc.ready) return;
+      var i = pc.info || {}, now = Date.now(), quiet = now - Math.max(pc.from, pc.moved, pc.fed || 0);
+      if (pc.nostart || (i.exited && !i.bytes)) { pcNext(my); return; }
+      if (!i.probed) {
+        // FFmpeg has not even read the start of the stream (the window's own fetching counts while bytes come in)
+        if (quiet > (step === 'via' ? 15000 : pc.opts.live ? 8000 : 9000)) { pcNext(my); return; }
+      } else if (i.bytes && !pc.parts && now - pc.first > (i.converting ? 15000 : 6000)) {
+        pc.parts = true; pcAgain(my); return;            // made, but it does not arrive: in pieces
+      } else if (now - pc.moved > 25000) { pcNext(my); return; }
+      pcWatch(my, step);
+    }, 500);
+  }
+  // the same moment again, once the helper has let go of the stream (many subscriptions allow one connection)
+  function pcAgain(my) {
+    var at = pc.ss * 1000, gone = false;
+    clearTimeout(pc.dog); clearInterval(pc.poll); pcViaStop();
+    var go = function () { if (gone || my !== pc.sid) return; gone = true; pcStart(at); };
+    pcGet('/stop?id=' + my, function () { setTimeout(go, 300); });
+    setTimeout(go, 2000);
+  }
+  function pcNext(my) {
+    if (my !== pc.sid || pc.leaving === my) return;
+    pc.leaving = my;
+    var i = pc.info || {};
+    if (i.error) pc.why = i.error;
+    if (pc.nostart) pc.noff = pc.nostart;
+    // turned away at once: often only because the connection before (the preview) is not closed yet at the provider
+    if (!pc.retried && !pc.nostart && Date.now() - pc.from < 4000 && pc.steps[pc.step] !== 'web') {
+      pc.retried = true;
+      clearTimeout(pc.dog); setTimeout(function () { pcAgain(my); }, 900); return;
+    }
+    pc.step++;
+    while (pc.noff && pc.steps[pc.step] && pc.steps[pc.step] !== 'web') pc.step++;      // no FFmpeg: only the window is left
+    if (pc.steps[pc.step]) { pcAgain(my); return; }
+    clearTimeout(pc.dog); clearInterval(pc.poll); pcViaStop();
+    if (pc.direct) H5.stop();
+    pcGet('/stop?id=' + my, function () {});
+    pc.sid++;
+    var code = /\b([45]\d\d)\b/.exec(pc.why || '');
+    emit('buffering', false);
+    emit('error', pc.noff ? pcNoFf()
+      : code ? T('The provider refused the stream ({0}). It may be offline, or the subscription is in use on another device.', code[1])
+      : T('The stream did not start, neither through FFmpeg nor through the window itself. Check the internet connection, or try another channel or movie.'), true);
+  }
+
+  // the window plays the address itself
+  function pcWeb(my) {
+    var at = pc.opts.live ? 0 : Math.round(pc.ss * 1000), t0 = Date.now();
+    pcGet('/stop', function () {});
+    pc.ss = 0; pc.at = at / 1000;
+    H5.open(pc.opts.live ? pcHlsOf(pc.url) : pc.url, at, pc.opts);
+    (function watch() {
+      pc.dog = setTimeout(function () {
+        if (my !== pc.sid || pc.ready) return;
+        if (video && video.videoWidth && video.currentTime > at / 1000 + 0.2) { pcWorked(); return; }
+        if (Date.now() - t0 > 12000) { pc.ss = at / 1000; pcNext(my); return; }
+        watch();
+      }, 400);
+    })();
+  }
+
+  // the window fetches what FFmpeg asks for (the start, then other places in the file) and hands it over
+  function pcViaStop() { if (pc.via) { pc.via.off = true; try { if (pc.via.ctl) pc.via.ctl.abort(); } catch (e) {} pc.via = null; } }
+  function pcVia(my) {
+    var me = pc.via = { off: false, ctl: null };
+    pc.fed = 0;
+    function post(what, r, body) {
+      return fetch(pcBase() + '/via-' + what + '?r=' + r, { method: 'POST', body: body }).then(function (x) { return x.json(); }).then(function (x) { return x.ok; }, function () { return false; });
+    }
+    function bring(q) {
+      if (me.ctl) try { me.ctl.abort(); } catch (e) {}
+      var ctl = me.ctl = new AbortController(), over = function () { try { ctl.abort(); } catch (e) {} post('end', q.r); };
+      fetch(q.url, { signal: ctl.signal, headers: q.range ? { Range: q.range } : {}, cache: 'no-store', credentials: 'omit' }).then(function (x) {
+        pc.fed = Date.now();
+        if (x.status >= 400) pc.why = 'HTTP ' + x.status;
+        var len = x.headers.get('content-length');
+        return post('head', q.r, JSON.stringify({ status: x.status, length: len && !x.headers.get('content-encoding') ? +len : null, range: x.headers.get('content-range') || '', type: x.headers.get('content-type') || '' })).then(function (ok) {
+          if (!ok) { over(); return; }
+          var rd = x.body.getReader();
+          return (function pump() {
+            return rd.read().then(function (p) {
+              if (me.off) { over(); return; }
+              if (p.done) { post('end', q.r); return; }
+              pc.fed = Date.now();
+              return post('data', q.r, p.value).then(function (ok) { if (ok) return pump(); over(); });
+            });
+          })();
+        });
+      }).then(null, function () { post('end', q.r); });
+    }
+    (function next() {
+      if (me.off || my !== pc.sid) return;
+      pcGet('/via-next?id=' + my, function (q) {
+        if (me.off || my !== pc.sid) return;
+        if (q && q.r) bring(q);
+        setTimeout(next, q ? 0 : 500);
+      });
+    })();
+  }
+
+  // the picture in short pieces, put together by the page (Media Source)
+  function pcCodecs(b) {
+    var s = '', i, hex = function (n) { return (n < 16 ? '0' : '') + n.toString(16); }, out = [];
+    for (i = 0; i < b.length; i++) s += String.fromCharCode(b[i]);
+    if ((i = s.indexOf('avcC')) > 0) out.push('avc1.' + hex(b[i + 5]) + hex(b[i + 6]) + hex(b[i + 7]));
+    else if ((i = s.indexOf('hvcC')) > 0) out.push('hvc1.' + (b[i + 5] & 31) + '.' + ((b[i + 5] & 31) === 2 ? 4 : 6) + '.L' + b[i + 16] + '.B0');
+    else if (s.indexOf('vpcC') > 0) out.push('vp09.00.51.08');
+    else if (s.indexOf('av1C') > 0) out.push('av01.0.12M.08');
+    if (s.indexOf('mp4a') > 0) out.push('mp4a.40.2');
+    return s.indexOf('moov') > 0 && out.length ? 'video/mp4; codecs="' + out.join(',') + '"' : '';
+  }
+  function pcParts(my, ask) {
+    var ms = new MediaSource(), sb = null, v = video, wait = [], ended = false, head = null, asking = false, started = false;
+    v.src = URL.createObjectURL(ms);
+    function alive() { return my === pc.sid; }
+    function ahead() { var b = v.buffered; return b.length ? b.end(b.length - 1) - v.currentTime : 0; }
+    function put() {
+      if (!alive() || !sb || sb.updating) return;
+      try {
+        var b = v.buffered;
+        if (!started && b.length) { started = true; if (v.currentTime < b.start(0)) v.currentTime = b.start(0) + 0.01; }
+        if (b.length && v.currentTime - b.start(0) > 90) { sb.remove(0, v.currentTime - 30); return; }
+        if (wait.length) { sb.appendBuffer(wait[0]); wait.shift(); return; }
+        if (ended && ms.readyState === 'open') { ms.endOfStream(); return; }
+      } catch (e) {
+        if (e && e.name === 'QuotaExceededError') { setTimeout(put, 1000); return; }
+        if (v.onerror) v.onerror();
+        return;
+      }
+      more();
+    }
+    function more() {
+      if (!alive() || asking || ended) return;
+      if (ahead() > 25) { setTimeout(function () { put(); }, 1000); return; }
+      asking = true;
+      var x = new XMLHttpRequest();
+      x.open('GET', pcBase() + '/part?id=' + my, true); x.responseType = 'arraybuffer';
+      x.onload = function () {
+        asking = false;
+        if (!alive()) return;
+        if (x.getResponseHeader('X-End') === '1') ended = true;
+        var got = x.response && x.response.byteLength ? new Uint8Array(x.response) : null;
+        if (got && !sb) {
+          if (head) { var both = new Uint8Array(head.length + got.length); both.set(head); both.set(got, head.length); got = both; }
+          var c = pcCodecs(got.length > 65536 ? got.subarray(0, 65536) : got);
+          if (!c) { head = got; got = null; if (ended && v.onerror) { v.onerror(); return; } }
+          else try { sb = ms.addSourceBuffer(c); sb.onupdateend = put; } catch (e) { if (v.onerror) v.onerror(); return; }
+        }
+        if (got) wait.push(got);
+        if (sb) put(); else if (ended) { if (v.onerror) v.onerror(); } else more();
+      };
+      x.onerror = function () { asking = false; if (alive()) setTimeout(more, 500); };
+      x.send();
+    }
+    ms.addEventListener('sourceopen', function () {
+      if (!alive()) return;
+      pcGet('/play?' + ask + '&parts=1', function (r) { if (!alive()) return; if (r && r.ok) more(); else if (v.onerror) v.onerror(); });
+    }, { once: true });
   }
   // the HLS address of a live channel: itself, or an Xtream /live/…/<id>.ts address asked for as .m3u8
   function pcHlsOf(url) {
     if (isHls(url)) return url;
     return /\/live\/[^\/?#]+\/[^\/?#]+\/\d+\.ts(\?|$)/.test(url) ? url.replace(/\.ts(\?|$)/, '.m3u8$1') : null;
   }
-  function pcWebFallback(my) {
-    // a live channel as HLS (what the preview plays); a movie or an episode by its own address
-    // (a movie only in a format the window plays: MP4, M4V, MOV, WebM. An MKV or AVI needs FFmpeg.)
-    var direct = pc.opts.live ? pcHlsOf(pc.url) : (/\.(mp4|m4v|mov|webm)(\?|#|$)/i.test(pc.url) ? pc.url : null), v = document.getElementById('html5-player');
-    if (!direct) return false;
-    var at = pc.opts.live ? 0 : Math.round(pc.ss * 1000);
-    pc.webTried = true; pc.direct = true; pc.bad++;
-    clearTimeout(pc.dog);
-    pcGet('/stop', function () {});
-    clearInterval(pc.poll);
-    pc.ss = 0;
-    H5.open(direct, at, pc.opts);
-    v.onerror = function () {
-      if (my !== pc.sid) return;
-      emit('error', T('Could not open the stream. If it happens with every video, allow FFmpeg (ffmpeg.exe, beside the app) in the firewall or antivirus of this PC.'));
-    };
-    return true;
-  }
   var PC = {
     open: function (url, startMs, opts) {
-      pc.url = url; pc.opts = opts || {}; pc.info = null; pc.audio = 0; pc.sub = -1; pc.webTried = false;
+      pc.url = url; pc.opts = opts || {}; pc.info = null; pc.audio = 0; pc.sub = -1;
+      pc.steps = pcSteps(); pc.step = 0; pc.parts = !!pcWay().parts; pc.why = pc.noff = ''; pc.retried = false;
       pcStart(startMs || 0);
     },
     paused: function () { return video && video.paused; },
@@ -797,6 +1031,7 @@ var Player = (function () {
     seek: function (ms) {
       if (pc.opts.live) return;
       if (pc.direct) { if (video) video.currentTime = Math.max(0, ms / 1000); return; }   // played by the window itself
+      pc.keep = true;
       pcStart(Math.max(0, Math.min(ms, (PC.duration() || Infinity) - 3000)));
     },
     time: function () { return video ? (pc.ss + (video.currentTime || 0)) * 1000 : 0; },
@@ -805,9 +1040,11 @@ var Player = (function () {
       return pc.info && pc.info.duration ? pc.info.duration * 1000 : 0;
     },
     stop: function () {
-      pc.sid++; clearInterval(pc.poll); clearTimeout(pc.dog);
+      var my = pc.sid++;
+      clearInterval(pc.poll); clearTimeout(pc.dog); pcViaStop();
+      if (pc.direct) { H5.stop(); pc.direct = false; }
       if (video) { video.pause(); video.removeAttribute('src'); video.load(); video.style.display = 'none'; }
-      pcGet('/stop', function () {});
+      pcGet('/stop?id=' + my, function () {});      // (only that one: the next may already be starting)
     },
     tracks: function () {
       var out = { audio: [], text: [] }, i = pc.info;
@@ -823,15 +1060,15 @@ var Player = (function () {
       return out;
     },
     selectTrack: function (type, index) {
-      if (type === 'AUDIO') { if (index === pc.audio) return; pc.audio = index; pcStart(PC.time()); return; }
+      if (type === 'AUDIO') { if (index === pc.audio) return; pc.audio = index; pc.keep = true; pcStart(PC.time()); return; }
       if (type === 'TEXT') {
         if (index < 0) { pc.sub = -1; pc.shown = ''; emit('subtitle', ''); return; }   // off: just stop showing them
         if (index === pc.sub) return;
-        pc.sub = index; pcStart(PC.time());
+        pc.sub = index; pc.keep = true; pcStart(PC.time());
       }
     },
     setAspect: function (mode) { if (video) video.className = mode === 'fill' ? 'fill' : (mode === 'auto' ? 'cover' : ''); },
-    resync: function () { pcStart(PC.time()); }
+    resync: function () { pc.keep = true; pcStart(PC.time()); }
   };
 
   /* LG webOS / browsers: audio + subtitle tracks of the HTML5 player when the stream offers them */
@@ -1003,10 +1240,9 @@ var Player = (function () {
     selectTrack: function (t, i) { if (impl) impl.selectTrack(t, i); },
     setAspect: function (m) { if (impl) impl.setAspect(m); },
     resync: function () { if (impl && impl.resync) impl.resync(); },
+    pcWay: function () { return impl === PC ? pc.steps[pc.step] + (pc.parts ? '+parts' : '') : ''; },
     isTV: hasAV,
     /* can the browser's own streaming engine play these two kinds (YouTube's separate picture and sound)? */
-    /* the TV's player is still letting go of a stream: nothing else may open or close it meanwhile */
-    avBusy: function () { return !!(AV.closing || AV.prep); },
     /* the TV's player is still letting go of a stream: nothing else may open or close it meanwhile */
     avBusy: function () { return !!(AV.closing || AV.prep); },
     canDash: dashOk,

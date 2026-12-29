@@ -93,10 +93,12 @@
 
   function pickReciter() {
     return Quran.allReciters().then(function (list) {
-      var now = String(Quran.reciter().id);
+      var now = String(Quran.reciter().id), p = Quran.prefs();
+      // with tajweed or tafsir on, only the reciters the page can follow through the whole Quran
+      if (p.tajweed || p.tafsir) list = list.filter(Quran.follows);
       return App.menu(T('Choose a reciter'), list.map(function (r) {
         var ar = /[\u0600-\u06FF]/.test(r.ar || '');
-        return { label: I18N.rtl ? (ar ? r.ar : r.en) : (r.en || r.ar) + (ar ? '  ·  ' + r.ar : ''), value: r.source === 'qf' ? T('Word by word') : '', id: r.id, checked: String(r.id) === now };
+        return { label: I18N.rtl ? (ar ? r.ar : r.en) : (r.en || r.ar) + (ar ? '  ·  ' + r.ar : ''), value: r.source === 'qf' ? 'Quran.com' : '', id: r.id, checked: String(r.id) === now };
       }), { cls: 'reciter-menu', search: true, searchPlaceholder: 'Search reciters', emptyText: 'No reciters found' });
     }).then(function (item) { if (item) Quran.setPref('reciter', item.id); return item; });
   }
@@ -301,7 +303,7 @@
   var MOVE = 460;           // a slide or a page turn, in ms (and a little)
   var SYNC_STEPS = [0, 150, 300, 450, 600, 800];
   function syncLabel(ms) { return ms <= 0 ? T('No delay') : ms < 300 ? T('Slightly later') : ms === 300 ? T('Normal (TV)') : ms <= 450 ? T('Later') : T('Much later'); }
-  var VIEWS = [['large', 'Large: half a page'], ['largest', 'Largest: five lines'], ['pages', 'Whole pages, as printed']];
+  var VIEWS = [['pages', 'Two pages, as printed'], ['large', 'Large: half a page'], ['largest', 'Largest: five lines']];
   var REPEATS = [['', 'Off'], ['x2', ''], ['x3', ''], ['x5', ''], ['x10', ''], ['verse', 'The verse, until I stop it'], ['page', 'The page'], ['surah', 'The surah']];
   function repeatLabel(r) {
     if (/^x/.test(r)) return r === 'x2' ? T('Each verse twice') : T('Each verse {0} times', num(r.slice(1)));
@@ -840,8 +842,9 @@
       timing = null; cancel('load'); cancel('next'); Quran.stop(); setState('loading');
       Quran.recitation(rec.id, ch).then(function (d) {
         if (closed || my !== snd.job) return;
-        var list = d.verses.slice().sort(function (a, b) { return a.n - b.n; }), by = {};
-        list.forEach(function (v) { by[v.n] = v; });
+        var list = d.verses, by = {};                          // in the order of the recording; a verse read twice begins at its first time
+        list.forEach(function (v) { if (!by[v.n]) by[v.n] = v; });
+        if (!list.length) App.toast(T('{0}: this surah has no verse timings, so the page does not follow the voice.', Quran.reciterName(rec)), 7000);
         timing = { ch: ch, url: d.url, list: list, by: by, i: 0, words: list.some(function (v) { return v.words.length > 1; }) };
         var ms = momentOf(at.n, word);
         hold = { at: ms, until: Date.now() + 15000 };
@@ -850,12 +853,13 @@
       }, function (e) {
         if (closed || my !== snd.job) return;
         setState('error');
-        App.toast(/HTTP 404/.test(String(e && e.message)) ? T('{0} has not recorded this surah.', Quran.reciterName(rec)) : 'Could not play this recitation. Press OK to try again.', 5000);
+        App.toast(e && e.http === 404 ? T('{0} has not recorded this surah.', Quran.reciterName(rec)) : 'Could not play this recitation. Press OK to try again.', 5000);
       });
     }
     // the moment a verse (or a word of it) begins in the recording
     function momentOf(n, word) {
       var v = timing.by[n];
+      if (n >= 1 && !v) for (var k = n - 1; k > 0; k--) if (timing.by[k]) return timing.by[k].to;     // (a verse without a time of its own: after the one before it)
       if (n < 1 || !v) return 0;
       if (word) {
         var p = word - Mushaf.wordId(at.ch, n, 1) + 1, hit = v.words.filter(function (x) { return x.p === p; })[0];
@@ -946,6 +950,7 @@
     }
     function sound(word) {
       if (timing && timing.ch === at.ch) {
+        if (!timing.list.length) return;             // no timings here: where the voice is, nobody knows; it goes on
         var ms = momentOf(at.n, word);
         hold = { at: ms, until: Date.now() + 8000 };
         Quran.seek(ms); progress(ms);
@@ -1214,7 +1219,7 @@
       if (a === 'legend') flip('legend', P.legend === false, v);
       if (a === 'tafsir') {
         var show = !(P.tafsir && P.view !== 'largest');
-        if (show && P.view === 'largest') set('view', 'large');       // (five lines leave no room beside them)
+        if (show && P.view === 'largest') set('view', 'pages');       // (five lines leave no room beside them)
         flip('tafsir', show, v);
       }
       if (a === 'tafsirLanguage' || a === 'tafsirEdition') pickTafsir(a === 'tafsirLanguage', v);
