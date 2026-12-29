@@ -1,7 +1,7 @@
 # Quran reader: designs, assets and where they come from
 
 Everything the Quran reader uses or could use: what is in the app today, what Quran.com and others publish,
-free-licence decorations, fonts, and the terms attached to each. Checked 10 December 2026.
+free-licence decorations, fonts, and the terms attached to each. Checked 10 December 2026; section 1 updated 29 December 2026.
 
 Local previews (not in git, `dist/` is ignored):
 - `dist/quran-assets.html`: gallery of every asset below, loaded live from its source.
@@ -10,22 +10,23 @@ Local previews (not in git, `dist/` is ignored):
 
 ---
 
-## 1. What the reader uses today
+## 1. What the reader uses today (1.8.0)
+
+The page is `app/js/mushaf.js` (which word stands on which printed line, fonts, ornaments), `app/js/quranread.js` (the
+screens) and `app/js/quran.js` (text, tafsir, reciters, sound).
 
 | Part | Source | Licence / terms |
 |---|---|---|
-| Surah list, verse text, page numbers, word positions | Quran.com API v4, `https://api.quran.com/api/v4` (`/chapters`, `/quran/verses/code_v2`, `/quran/verses/uthmani`, `/verses/by_key`) | Quran Foundation developer terms (section 7) |
-| Mushaf page text (Tizen 4+, Windows, Android, browsers) | QPC v2 page fonts, one per page: `https://verses.quran.foundation/fonts/quran/hafs/v2/woff2/p{1..604}.woff2` | Quran Foundation terms; the glyphs are King Fahd Complex's |
-| Basmala | Glyphs U+FC41–FC44 of the page-1 QPC v2 font (`qpcv2p1`) | as above |
-| Verse-end rosettes | The QPC v2 font's own end glyph; on older TVs the Hafs font's own; our `q-ayah.svg` rosette if neither font is there | ours |
-| Text on Tizen 3 and older, and LG webOS | Bundled KFGQPC HAFS Uthmanic Script 2.2 (`app/fonts/UthmanicHafs_V22.woff2`, "Mushaf Hafs" in `app/css/app.css`) with the `qpc_hafs` text; it draws the verse rosettes itself. Scheherazade New ("Mushaf Bold") stays as the next font in line | KFGQPC licence (`app/fonts/KFGQPC-LICENSE.txt`); Scheherazade: OFL |
-| Titles in the surah list and banner | Bundled Amiri Quran (`app/fonts/amiri-quran.woff2`) | SIL OFL 1.1 |
-| Frame, rope border, surah cartouche, medals, top bar, verse-end and ayah marks | Our own SVGs in `app/images/`: `q-frame`, `q-rope`, `q-cart`, `q-medal`, `q-bar`, `q-end`, `q-ayah` | drawn for this app, no outside licence |
-| Word-by-word recitations | Quran.com `/chapter_recitations/{id}/{surah}?segments=true`; audio on `download.quranicaudio.com`. Muhammad Jibreel uses the matched MP3Quran v4 recording and `/word-timings` endpoint | Quran Foundation terms for Quran.com sources; no licence stated by the MP3Quran API |
-| Verse-by-verse recitations (92) and recitations without highlighting (132), all Hafs; a recording that is also one of the 14 Quran.com reciters is listed once, as word by word | mp3quran.net API v3: `/ayat_timing/reads`, `/ayat_timing?surah=&read=`, `/reciters?language=eng\|ar`; audio `cdn.mp3quran.net/audio/<reciter>/<rN>/NNN.mp3` | no licence stated; free public API with open CORS |
-
-Which TVs get which text: `oldTvEngine()` in `app/js/quran.js`. LG webOS always uses the bundled font (the QPC glyphs
-draw as black blocks there). Samsung uses the real font from Tizen 4, the bundled one on Tizen 3 and 2.x.
+| Lines and words of the 604 printed pages | in the app: `app/js/mushaf-data.js`, `mushaf-widths.js`, made by `tools/make_mushaf_data.py` from Quran.com's data | Quran Foundation developer terms (section 7) |
+| Page text in one colour | QPC v2 page fonts, one per page: `https://verses.quran.foundation/fonts/quran/hafs/v2/woff2/p{1..604}.woff2` | Quran Foundation terms; the glyphs are King Fahd Complex's |
+| Page text with tajweed colours | QPC v4 colour fonts: `.../hafs/v4/colrv1/woff2/p{1..604}.woff2`, where the device draws them in colour | as above |
+| Text where the page fonts cannot be used (LG, the oldest TVs, a page whose font did not arrive), plates and titles | Bundled KFGQPC HAFS Uthmanic Script 2.2 (`app/fonts/UthmanicHafs_V22.woff2`) with the `qpc_hafs` text | KFGQPC licence (`app/fonts/KFGQPC-LICENSE.txt`) |
+| Numbers on plates, medallions and in the surah list | Bundled Amiri Quran (`app/fonts/amiri-quran.woff2`) | SIL OFL 1.1 |
+| Surah names | Surah name font v2: `https://static-cdn.tarteel.ai/qul/fonts/surah-names/v2/surah-name-v2.woff2` | section 3 |
+| The vine of the frame and the title bars | "Islamic borders and corners" by ornamentsart, `openclipart.org/download/205661`, redrawn as paths in `mushaf.js` | CC0 / public domain |
+| Plates, rosettes, bookmark ribbon, player bar | our own drawings in `mushaf.js` | drawn for this app |
+| Tafsir, tajweed rules of the text font, 14 reciters with word timings | Quran.com (Quran Foundation API) | Quran Foundation terms |
+| 166 reciters with verse and word timings | MP3Quran v4 API; audio on `cdn.mp3quran.net` | no licence stated; free public API with open CORS |
 
 ---
 

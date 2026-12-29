@@ -130,11 +130,13 @@ fn main() {
     if quran_on && !debug { std::thread::spawn(|| set_quran_shortcut(true)); }
     let event_loop = EventLoopBuilder::<Ui>::with_user_event().build();
     let proxy = event_loop.create_proxy();
+    // (a development run opens in a small window; MDLUEX_DEBUG_FULL=1 opens it as people see it, in full screen)
+    let small = debug && std::env::var_os("MDLUEX_DEBUG_FULL").is_none();
     let window = WindowBuilder::new()
         .with_title("Mdluex IPTV")
-        .with_maximized(!debug)
+        .with_maximized(!small)
         // starts in full screen; Esc leaves it (the page asks for that, see platform.js)
-        .with_fullscreen(if debug { None } else { Some(Fullscreen::Borderless(None)) })
+        .with_fullscreen(if small { None } else { Some(Fullscreen::Borderless(None)) })
         .with_inner_size(LogicalSize::new(1280.0, 720.0))
         .with_min_inner_size(LogicalSize::new(800.0, 450.0))
         .with_window_icon(icon())
