@@ -460,31 +460,27 @@
       return pen.measureText(s).width / 100;
     }
     function build(L, d) {
-      var R = d.rows.length, k = g.whole && R < 15 ? 1.3 : 1;     // the two opening pages are set larger, between ornaments
+      var R = d.rows.length, k = g.whole && R < 15 ? 1.3 : 1;     // the two opening pages are set larger
       L.d = d; L.rows = d.rows; L.R = R; L.kind = d.kind; L.pos = {}; L.byRow = []; L.lines = []; L.top = 0; L.bandKey = ''; L.lit = -1;
-      L.pitch = g.pitch * k; L.F = g.F * k;
-      L.y0 = R * k < g.n ? (g.n * g.pitch - R * L.pitch) / 2 : 0;
+      L.pitch = g.pitch * (k > 1 ? 1.45 : 1); L.F = g.F * k;
+      // a page with few lines: the surah's title at the top, its text in the middle of what is left
+      var free0 = g.n * g.pitch - R * L.pitch;
+      L.head = free0 > 0 && d.rows[0].k === 'title'; L.y0 = Math.max(0, free0 / 2);
       L.plain = !(P.tajweed && (d.kind === 'v4' || d.kind === 'text'));     // one colour: the recited word is lit in red
       L.size = d.kind === 'text' ? textSize(L) : 1;
       L.el = h('div', { class: 'mu-page away' + (L.plain ? '' : ' tajweed') + (d.kind === 'text' ? '' : ' glyphs') });
       L.hl = h('div', { class: 'mu-hl' }); L.tx = h('div', { class: 'mu-tx' }); L.on = h('div', { class: 'mu-on' });
       L.el.style.left = px(g.padX + 6 * g.u); L.el.style.top = px(g.padY + 6 * g.u); L.el.style.width = px(g.tw);
-      if (k > 1) {
-        var ph = L.y0 - 16 * g.u;
-        [0, g.n * g.pitch - ph].forEach(function (y) {
-          var im = Mushaf.picture(Mushaf.panel(g.tw, ph, g.u), 'mu-panel');
-          im.style.top = px(y); L.tx.appendChild(im);
-        });
-      }
       d.rows.forEach(function (row, r) {
         var ln = h('div', { class: 'ln' });
-        ln.style.top = px(L.y0 + r * L.pitch); ln.style.height = ln.style.lineHeight = px(L.pitch);
+        ln.style.top = px(yOf(L, r)); ln.style.height = ln.style.lineHeight = px(L.pitch);
         L.tx.appendChild(ln); L.lines.push(ln);
       });
       [L.hl, L.tx, L.on].forEach(function (el) { L.el.appendChild(el); });
       // in its place from the start, unseen: moving it there later would make a TV lay it out twice
       sheets[g.two && L.p % 2 === 0 ? 1 : 0].clip.appendChild(L.el);
     }
+    function yOf(L, r) { return L.head && !r ? 0 : L.y0 + r * L.pitch; }        // where a line of the page begins
     function line(L, r) {
       var d = L.d, row = d.rows[r], ln = L.lines[r], scale = function (p) { return d.kind === 'text' ? L.size : d.kind === 'v4' ? Mushaf.scaleOf(p) : 1; };
       L.byRow[r] = [];
@@ -721,7 +717,7 @@
         var d = wide ? 104 * g.u : g.b + 17 * g.u, out = wide ? -(d + 12 * g.u) : 6 * g.u + (g.b - d) / 2;
         L.rows.forEach(function (row, r) {
           if (row.k !== 'words' || (L.R > g.n && (r < L.top || r > L.top + g.n - 1))) return;
-          var y = g.inset + g.padY + L.y0 + (r - (L.R > g.n ? L.top : 0) + 0.5) * L.pitch;
+          var y = g.inset + g.padY + yOf(L, r) + (0.5 - (L.R > g.n ? L.top : 0)) * L.pitch;
           row.words.forEach(function (w) {
             var q = t.rubAt[w.w], sajda = w.end && t.sajda[w.id];
             if (q || sajda) {
@@ -752,7 +748,7 @@
     function band(L, r, x, wd, cls, over) {
       var hgt = Math.min(L.pitch * 0.92, L.F * 1.46), el = h('div', { class: cls });
       el.style.right = px(x - over); el.style.width = px(wd + 2 * over);
-      el.style.top = px(L.y0 + r * L.pitch + (L.pitch - hgt) / 2); el.style.height = px(hgt);
+      el.style.top = px(yOf(L, r) + (L.pitch - hgt) / 2); el.style.height = px(hgt);
       return el;
     }
     function paint() {
@@ -786,11 +782,11 @@
         if (L.plain) {
           // the word again, in red, exactly over itself
           o.textContent = q.s; o.style.fontFamily = q.fam; o.style.fontSize = px(q.f); o.style.lineHeight = o.style.height = px(L.pitch);
-          o.style.transform = 'translate(' + px(-q.x) + ',' + px(L.y0 + q.r * L.pitch) + ')';
+          o.style.transform = 'translate(' + px(-q.x) + ',' + px(yOf(L, q.r)) + ')';
         } else {
           var hgt = Math.min(L.pitch * 0.92, L.F * 1.46);
           o.style.width = px(q.wd + 4 * g.u); o.style.height = px(hgt);
-          o.style.transform = 'translate(' + px(-q.x + 2 * g.u) + ',' + px(L.y0 + q.r * L.pitch + (L.pitch - hgt) / 2) + ')';
+          o.style.transform = 'translate(' + px(-q.x + 2 * g.u) + ',' + px(yOf(L, q.r) + (L.pitch - hgt) / 2) + ')';
         }
       });
     }
@@ -848,7 +844,8 @@
         timing = { ch: ch, url: d.url, list: list, by: by, i: 0, words: list.some(function (v) { return v.words.length > 1; }) };
         var ms = momentOf(at.n, word);
         hold = { at: ms, until: Date.now() + 15000 };
-        Quran.play(d.url, ms, listener, !snd.want);
+        // (about how long it is: up to the end of its last verse)
+        Quran.play(d.url, ms, listener, !snd.want, list.reduce(function (z, v) { return Math.max(z, v.to || 0); }, 0));
         if (!snd.want) setState('paused');
       }, function (e) {
         if (closed || my !== snd.job) return;
@@ -1012,10 +1009,11 @@
     var B = {};
     function makeBar() {
       if (bar && bar.parentNode) bar.parentNode.removeChild(bar);
-      var u = g.u, hand = Platform.touch, tall = hand ? Math.max(66 * u, 92) : 66 * u;
+      var u = g.u, hand = Platform.touch, tall = hand ? Math.max(74 * u, 92) : 72 * u;
       var x0 = Math.min.apply(null, g.spots), x1 = Math.max.apply(null, g.spots) + g.w;
       var w = hand ? g.W - 24 : Math.min(1560 * u, x1 - x0 - 40 * u);
-      bar = box('mu-bar', hand ? 12 : (x0 + x1 - w) / 2, g.H - tall - (hand ? 8 : 10 * u), w, tall);
+      bar = box('mu-bar', hand ? 12 : (x0 + x1 - w) / 2, g.H - tall - (hand ? 8 : 4 * u), w, tall);
+      bar.appendChild(Mushaf.picture(Mushaf.bar(w, tall, tall / 100), ''));
       bar.setAttribute('dir', I18N.rtl ? 'rtl' : 'ltr');
       bar.style.fontSize = px(hand ? Math.max(24 * u, 22) : 24 * u);
       B = { where: h('div', { class: 'wh' }), who: h('div', { class: 'who' }), fill: h('i'), time: h('div', { class: 'tm' }), tight: !hand && w < 1150 * u };
@@ -1414,6 +1412,7 @@
     if (!Platform.touch && !mouse()) App.onHide = function () { if (!Quran.paused()) Quran.pause(); };
 
     /* ---------- opening ---------- */
+    Backup.hold(true);
     root.appendChild(waitEl);
     main.appendChild(root);
     (P.tajweed && !Quran.textOnly() ? Quran.colourTest() : Promise.resolve()).then(function () {
@@ -1425,7 +1424,7 @@
     return {
       key: key,
       close: function () {
-        closed = true;
+        closed = true; Backup.hold(false);
         Object.keys(timers).forEach(function (k) { clearTimeout(timers[k]); });
         clearTimeout(tapT);
         window.removeEventListener('resize', onSize);

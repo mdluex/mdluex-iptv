@@ -177,6 +177,12 @@ var Mushaf = (function () {
       '<path d="' + d + '" fill="' + CREAM + '" stroke="' + INK + '" stroke-width="' + 2.6 * u + '" stroke-linejoin="round"/>' +
       '<path d="' + platePath(q + 3 * u, q, w - 2 * q - 6 * u, h - 2 * q) + '" fill="none" stroke="' + SOFT + '" stroke-width="' + 1.2 * u + '"/>');
   }
+  // the player bar: the plate's shape in the deep red of the mushaf's cover
+  function bar(w, h, u) {
+    var p = 2 * u, q = p + 7 * u;
+    return svg(w, h, '<path d="' + platePath(p, p, w - 2 * p, h - 2 * p) + '" fill="#6e140f" stroke="#f0b9b1" stroke-width="' + 2.6 * u + '"/>' +
+      '<path d="' + platePath(q + 7 * u, q, w - 2 * q - 14 * u, h - 2 * q) + '" fill="none" stroke="' + SOFT + '" stroke-width="' + 1.5 * u + '"/>');
+  }
   // the round marks in the margin and in the banner: a scalloped rosette
   function rosette(d, u, fill) {
     var c = d / 2, R0 = c - 5 * u, n = 16, s = '', i;
@@ -194,10 +200,6 @@ var Mushaf = (function () {
       '<path d="' + d + '" fill="' + CREAM + '" stroke="' + PAPER + '" stroke-width="' + 9 * u + '"/><path d="' + d + '" fill="' + CREAM + '" stroke="' + INK + '" stroke-width="' + 2.6 * u + '"/>' +
       '<path d="' + platePath(px + 9 * u, 6 * u, w - 2 * px - 18 * u, h - 12 * u) + '" fill="none" stroke="' + SOFT + '" stroke-width="' + 1.3 * u + '"/>' +
       '<g transform="translate(' + r1(g.medal - g.d / 2) + ' ' + r1((h - g.d) / 2) + ')">' + rosette(g.d, u) + '</g><g transform="translate(' + r1(w - g.medal - g.d / 2) + ' ' + r1((h - g.d) / 2) + ')">' + rosette(g.d, u) + '</g>');
-  }
-  // an ornament panel: above and below the text of the two opening pages
-  function panel(w, h, u) {
-    return svg(w, h, VINE_DEFS + '<rect width="' + r1(w) + '" height="' + r1(h) + '" fill="' + PAPER + '"/>' + ring(0, 0, w, h, 2.4 * u, INK) + vineRows(w, h, 6 * u) + ring(6 * u, 6 * u, w - 12 * u, h - 12 * u, 1.4 * u, SOFT));
   }
   function bannerParts(w, h) { return { d: h * 0.98, medal: h * 1.18, plate: h * 1.86 }; }
 
@@ -261,7 +263,7 @@ var Mushaf = (function () {
     PAGES: PAGES, tables: tables, page: page, pageStart: pageStart, verseAt: verseAt, verseId: verseId, wordId: wordId, verseOfWord: verseOfWord,
     pageOfWord: pageOfWord, rowOfWord: rowOfWord, juzOf: juzOf, quarterOf: quarterOf,
     surahs: function () { return tables().surahs; }, surah: function (ch) { return tables().surahs[ch - 1]; },
-    frame: frame, frameInset: frameInset, plate: plate, banner: banner, bannerParts: bannerParts, panel: panel,
+    frame: frame, frameInset: frameInset, plate: plate, bar: bar, banner: banner, bannerParts: bannerParts,
     medal: function (d, u) { return svg(d, d, rosette(d, u)); }, picture: picture,
     widths: widths, widthOf: widthOf, scaleOf: scaleOf, font: font, fontReady: fontReady, trimFonts: trimFonts
   };

@@ -12,7 +12,7 @@ var Backup = (function () {
   // what is worth carrying over (the caches are not: they are made again)
   var KEEP = /^mdx_(playlists|active|settings|favs_|progress_|recent_|tracks_|cwhide_)/;
   var EXTRA = /^mdx-(catorder|livefmt):/;   // the category order and the live format chosen for a playlist
-  var timer = 0, busy = false, again = false;
+  var timer = 0, busy = false, again = false, held = false, owed = false;
 
   function fs() { try { return typeof tizen !== 'undefined' && tizen.filesystem ? tizen.filesystem : null; } catch (e) { return null; } }
   function mix(text, salt) {
@@ -70,7 +70,13 @@ var Backup = (function () {
     if (key && !KEEP.test('mdx_' + key)) return;
     var slow = key && /^(progress_|recent_|tracks_)/.test(key);
     if (timer && !slow) { clearTimeout(timer); timer = 0; }
-    if (!timer) timer = setTimeout(function () { timer = 0; write(); }, slow ? 30000 : 2500);
+    if (!timer) timer = setTimeout(function () { timer = 0; if (held) owed = true; else write(); }, slow ? 30000 : 2500);
+  }
+  /* writing stops the whole app for about half a second on a TV: the Quran's reader, which notes the place after every
+     verse, holds it back until it is closed */
+  function hold(on) {
+    held = !!on;
+    if (!held && owed) { owed = false; touch(); }
   }
   function empty() {
     try { return localStorage.getItem('mdx_playlists') == null && localStorage.getItem('mdx_settings') == null; } catch (e) { return false; }
@@ -102,5 +108,5 @@ var Backup = (function () {
     try { if (sessionStorage.getItem('mdx-restored')) { sessionStorage.removeItem('mdx-restored'); return true; } } catch (e) {}
     return false;
   }
-  return { boot: boot, touch: touch, save: write, available: function () { return !!fs(); }, restoredNow: restoredNow, _pack: pack, _unpack: unpack };
+  return { boot: boot, touch: touch, hold: hold, save: write, available: function () { return !!fs(); }, restoredNow: restoredNow, _pack: pack, _unpack: unpack };
 })();

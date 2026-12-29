@@ -20,7 +20,7 @@ var Platform = (function () {
   /* phones (not tablets) get a bigger layout: the screen is small and held close (see App fit) */
   var phone = touch && (Math.min(window.screen.width, window.screen.height) < 600 || /[?&]phone=1/.test(location.search));
 
-  var awake = false, ssHooked = false, relaunchCb = null;
+  var awake = false, awakeT = 0, ssHooked = false, relaunchCb = null;
   /* LG webOS system services (luna://...) without LG's helper library */
   function luna(uri, params, cb) {
     try {
@@ -63,7 +63,13 @@ var Platform = (function () {
     /* no screen saver while sound plays without a video (the Quran): the TV's player does this itself for videos */
     keepAwake: function (on) {
       on = !!on;
+      clearTimeout(awakeT);
       if (awake === on) return;
+      // (a TV stands still a moment for each change: a short break, as between two surahs, is not one)
+      if (!on) { awakeT = setTimeout(function () { Platform.setAwake(false); }, 5000); return; }
+      Platform.setAwake(true);
+    },
+    setAwake: function (on) {
       awake = on;
       try {
         if (name === 'tizen' && webapis.appcommon) {

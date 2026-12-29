@@ -498,6 +498,160 @@ var Quran = (function () {
   var want = null, wantAt = 0, seekTries = 0, seekT = null;   // a jump still to be made, in seconds, and when it was asked for
   var tries = 0, retryT = null, failed = false, lastPos = 0, movedAt = 0, retryPos = 0, lag = 0;
   function say(s) { if (L && L.state) L.state(s); }
+
+  /* ----- a long recitation on a Samsung TV -----
+     Most recordings are one MP3 of up to three hours with no table of times inside. To start one of these far in, the
+     TV reads everything before that place: 28 s for a verse 72 minutes in (measured on a 2021 TV), and any other call
+     to the sound meanwhile stops the whole app until it is there. Their sound has one steady rate, though, so the byte
+     where a moment is can be worked out: the app fetches the file from there on, in pieces, and hands them to the
+     player. A file with a table, or without a steady rate, is left to the TV, which finds its way in those by itself. */
+  var LONG = 180000, PIECE = 20, AHEAD = 60;            // ms; seconds of sound in a piece, and kept ready
+  var feed = null, opening = 0, about = {}, length = 0;
+  var RATES1 = [0, 32, 40, 48, 56, 64, 80, 96, 112, 128, 160, 192, 224, 256, 320], RATES2 = [0, 8, 16, 24, 32, 40, 48, 56, 64, 80, 96, 112, 128, 144, 160];
+  function canFeed() {
+    try { return Platform.name === 'tizen' && length > LONG && !!window.fetch && !!window.MediaSource && MediaSource.isTypeSupported('audio/mpeg'); } catch (e) { return false; }
+  }
+  // bytes a to b of a file (none, past its end)
+  function part(url, a, b) {
+    return fetch(url, { headers: { Range: 'bytes=' + a + '-' + b } }).then(function (r) {
+      if (r.status === 416) return new ArrayBuffer(0);
+      if (r.status !== 206) { var e = new Error('HTTP ' + r.status); e.whole = r.status === 200; throw e; }
+      return r.arrayBuffer();
+    });
+  }
+  // the head of an MP3 frame at i: its rate, samples and bytes
+  function headAt(b, i) {
+    if (i + 4 > b.length || b[i] !== 255 || (b[i + 1] & 0xE6) !== 0xE2) return null;       // (layer 3)
+    var v = (b[i + 1] >> 3) & 3, k = b[i + 2] >> 4, q = (b[i + 2] >> 2) & 3;
+    if (v === 1 || !k || k === 15 || q === 3) return null;
+    var one = v === 3, br = (one ? RATES1 : RATES2)[k] * 1000, sr = [44100, 48000, 32000][q] / (one ? 1 : v === 2 ? 2 : 4), n = one ? 1152 : 576;
+    return { br: br, sr: sr, n: n, bytes: Math.floor(n / 8 * br / sr) + ((b[i + 2] >> 1) & 1) };
+  }
+  // the first frame from i on: three in a row, so that no sound is taken for one (like: only of that kind)
+  function frameFrom(b, i, like) {
+    for (; i + 4 <= b.length; i++) {
+      for (var j = i, k = 0, f = null; k < 3; k++) {
+        var x = headAt(b, j);
+        if (!x || (like && (x.br !== like.br || x.sr !== like.sr))) break;
+        f = f || x; j += x.bytes;
+      }
+      if (k === 3) { f.i = i; return f; }
+    }
+    return null;
+  }
+  /* what kind of file it is: { at: where its sound begins, br, sr, n } or { no: true }: left to the TV */
+  function look(url) {
+    if (about[url]) return Promise.resolve(about[url]);
+    var sound = function (buf, at) {
+      var b = new Uint8Array(buf), f = frameFrom(b, 0), t = '';
+      if (f) for (var i = f.i; i < Math.min(b.length, f.i + 300); i++) t += String.fromCharCode(b[i]);
+      return (about[url] = !f || /Xing|Info|VBRI/.test(t) ? { no: true } : { at: at + f.i, br: f.br, sr: f.sr, n: f.n });
+    };
+    return part(url, 0, 8191).then(function (buf) {
+      var b = new Uint8Array(buf), at = 0;
+      // the title and pictures at the front
+      if (b[0] === 73 && b[1] === 68 && b[2] === 51) at = 10 + ((b[6] & 127) << 21 | (b[7] & 127) << 14 | (b[8] & 127) << 7 | (b[9] & 127));
+      if (at + 5000 < b.length) return sound(buf.slice(at), at);
+      return part(url, at, at + 8191).then(function (more) { return sound(more, at); });
+    });
+  }
+  /* inf from look(); start in seconds; lost(e): it cannot go on (e.odd: this file cannot be fed at all) */
+  function feeder(a, url, inf, start, lost) {
+    var ms = new MediaSource(), link = URL.createObjectURL(ms), sb = null, off = false, job = 0;
+    var pos = 0, busy = false, done = false, got = null, clear = false, broken = false, rate = inf.br / 8, piece = Math.round(rate * PIECE);
+    function odd(e) { e = e || new Error('feed'); e.odd = true; return e; }
+    function fail(e) { if (!off && !broken) { broken = true; lost(e); } }
+    function ready() { var b = sb && sb.buffered; return b && b.length ? b.end(b.length - 1) - Math.max(a.currentTime, b.start(0)) : 0; }
+    function from(t) {
+      job++; got = null; done = false; clear = true;
+      pos = inf.at + Math.floor(Math.max(0, t - 0.3) * rate);
+      ask(true);
+    }
+    function ask(first) {
+      var my = job; busy = true;
+      part(url, pos, pos + piece - 1).then(function (buf) {
+        if (off || my !== job) return;
+        busy = false; movedAt = Date.now(); done = buf.byteLength < piece;
+        var x = { b: buf, t: null };
+        if (first && buf.byteLength) {
+          var f = frameFrom(new Uint8Array(buf), 0, inf);
+          if (!f) { if (!done) { fail(odd()); return; } x.b = new ArrayBuffer(0); }
+          // which frame of the file it is says exactly which moment it is
+          else { x.t = Math.round((pos + f.i - inf.at) / (inf.n / 8 * inf.br / inf.sr)) * inf.n / inf.sr; x.b = buf.slice(f.i); }
+        }
+        pos += buf.byteLength; got = x; pump();
+      }).then(null, function (e) {
+        if (off || my !== job) return;
+        if (e && e.whole) odd(e);
+        // the connection dropped with sound still in hand: it plays on, and the piece is asked for again
+        if (!first && !(e && e.odd) && ready() > 5) setTimeout(function () { if (my === job) busy = false; }, 3000);
+        else { busy = false; fail(e); }
+      });
+    }
+    // what lies more than half a minute behind makes room
+    function tidy(keep) {
+      var b = sb.buffered, to = a.currentTime - 10;
+      if (!b.length || b.start(0) > a.currentTime - keep || to <= b.start(0)) return false;
+      sb.remove(0, to); return true;
+    }
+    // one thing after the other: the player takes a new order only when the last one is done
+    function pump() {
+      if (off || broken || !sb || sb.updating || (ms.readyState !== 'open' && !got && !clear)) return;
+      try {
+        var b = sb.buffered;
+        if (clear) { clear = false; if (b.length) { sb.remove(0, Infinity); return; } }
+        if (got) {
+          var x = got; got = null;
+          if (x.t != null) { if (ms.readyState === 'open') sb.abort(); sb.timestampOffset = x.t; x.t = null; }
+          if (x.b.byteLength) {
+            try { sb.appendBuffer(x.b); } catch (e) { if (e.name !== 'QuotaExceededError') throw e; got = x; tidy(11); }
+            return;
+          }
+        }
+        if (busy) return;
+        if (done) { if (ms.readyState === 'open') ms.endOfStream(); return; }
+        if (ready() > AHEAD) return;
+        if (!tidy(30)) ask(false);
+      } catch (e2) { fail(odd(e2)); }
+    }
+    function seeking() {
+      if (off || broken || !sb) return;
+      var t = a.currentTime, b = sb.buffered;
+      if (!clear) for (var i = 0; i < b.length; i++) if (t >= b.start(i) - 0.05 && (t < b.end(i) - 0.3 || (done && t <= b.end(i) + 1))) return;
+      from(t);
+    }
+    ms.addEventListener('sourceopen', function () {
+      if (off || sb) return;
+      try {
+        sb = ms.addSourceBuffer('audio/mpeg'); ms.duration = length / 1000;
+        sb.addEventListener('updateend', pump);
+      } catch (e) { fail(odd(e)); return; }
+      pump();
+    });
+    a.addEventListener('seeking', seeking);
+    from(start);
+    a.setAttribute('src', link); a.load();
+    return {
+      pump: pump, odd: odd,
+      close: function () { off = true; job++; a.removeEventListener('seeking', seeking); try { URL.revokeObjectURL(link); } catch (e) {} }
+    };
+  }
+  function unfeed() { opening++; if (feed) { feed.close(); feed = null; } }
+  // open the file (again): 'loadedmetadata' goes on from there
+  function openFile() {
+    unfeed();
+    var my = opening, url = src, plain = function () { if (my === opening) { audio.setAttribute('src', url); audio.load(); } };
+    if (!canFeed() || (about[url] && about[url].no)) { plain(); return; }
+    look(url).then(function (inf) {
+      if (my !== opening) return;
+      movedAt = Date.now();
+      if (inf.no) { plain(); return; }
+      feed = feeder(audio, url, inf, want != null ? want : lastPos, function (e) {
+        if (my !== opening) return;
+        if (e && e.odd) { about[url] = { no: true }; if (want == null) want = lastPos; openFile(); } else again();
+      });
+    }).then(null, plain);
+  }
   function el() {
     if (audio) return audio;
     audio = document.createElement('audio');
@@ -515,7 +669,11 @@ var Quran = (function () {
       if (!retryT) { going = false; say('paused'); }
     });
     on('ended', function () { going = false; lastPos = 0; Platform.keepAwake(false); if (L && L.ended) L.ended(); });
-    on('error', function () { if (src) again(); });
+    on('error', function () {
+      if (!src) return;
+      if (feed) { about[src] = { no: true }; if (want == null) want = lastPos; openFile(); return; }     // (it does not take the pieces: the TV's own way)
+      again();
+    });
     // a jump is checked once it is done, and made again if the sound did not land there (some TVs keep an earlier
     // jump when a new one comes while it is still running)
     on('seeked', function () {
@@ -541,21 +699,22 @@ var Quran = (function () {
     if (going) say('loading');
     retryT = setTimeout(function () {
       retryT = null; movedAt = Date.now();
-      audio.setAttribute('src', src); audio.load();
+      openFile();
     }, [700, 2500, 6000][tries++]);
   }
-  /* play a file from startMs on; with paused it is only made ready there */
-  function play(url, startMs, listener, paused) {
+  /* play a file from startMs on; with paused it is only made ready there. ms: how long it is, when known */
+  function play(url, startMs, listener, paused, ms) {
     var a = el();
     clearTimeout(retryT); retryT = null; clearTimeout(seekT);
     L = listener; going = !paused; tries = 0; failed = false;
     lastPos = want = (startMs || 0) / 1000; seekTries = 0; movedAt = wantAt = Date.now(); lag = prefs().syncMs || 0;
-    if (src !== url || a.error || a.readyState < 1) { src = url; a.setAttribute('src', url); a.load(); }   // 'loadedmetadata' goes on
+    if (src !== url || a.error || a.readyState < 1) { src = url; length = ms || 0; openFile(); }
     else { applySeek(); if (going) start(); else a.pause(); }
     if (!tick) tick = setInterval(follow, 60);
   }
   function follow() {
     if (!audio || !L || !src || failed) return;
+    if (feed) feed.pump();
     if (audio.ended) return;
     var t = audio.currentTime;
     // the sound fell back by itself (a TV opened its file again): back to where it was
@@ -577,6 +736,7 @@ var Quran = (function () {
   function stop() {
     clearInterval(tick); tick = null; clearTimeout(retryT); retryT = null; clearTimeout(seekT);
     L = null; going = false; failed = false; src = ''; want = null;
+    unfeed();
     if (audio) {
       try { audio.pause(); } catch (e) {}
       audio.removeAttribute('src');

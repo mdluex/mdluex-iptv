@@ -716,7 +716,6 @@ html[dir=rtl] .sura { padding: 0 16px 0 26px; }
 .mu-page.glyphs { -webkit-font-kerning: none; font-kerning: none; }
 .mu-tx .w.m { font-family: "Mushaf Hafs", serif; text-align: center; }
 .mu-tx .w.e, .mu-tx .w.a { color: #b3241c; }          /* verse ends, and the name of Allah, as in many printed mushafs */
-.mu-panel { position: absolute; left: 0; }
 .mu-band { position: absolute; background: rgba(232,150,140,.30); border-radius: 5px; }
 .mu-on { display: none; white-space: nowrap; color: #e0161d; -webkit-text-stroke: .018em #e0161d; pointer-events: none; }
 /* under the tajweed colours the recited word is lit from behind: its letters keep their colours */
@@ -725,7 +724,7 @@ html[dir=rtl] .sura { padding: 0 16px 0 26px; }
 .mu-plate { text-align: center; direction: rtl; white-space: nowrap; }
 .mu-plate img, .mu-title > img, .mu-mark img { position: absolute; top: 0; left: 0; width: 100%; height: 100%; }
 .mu-plate b { position: relative; top: -.07em; font-family: "Mushaf Hafs", "Amiri Quran", serif; font-weight: 400; color: #3a120e; }
-.mu-plate.no b { font-family: "Amiri Quran", serif; }
+.mu-plate.no b { top: -.36em; font-family: "Amiri Quran", serif; }   /* (its digits stand low in their line: measured) */
 .mu-plate.hd b { font-family: "Cairo", "SamsungOne", "SamsungOneArabic", "Segoe UI", Tahoma, "Noto Sans Arabic", Roboto, Arial, sans-serif; font-weight: 700; color: #7b1a14; }
 .mu-title { direction: rtl; line-height: 1; }
 .mu-medal { text-align: center; color: #3a120e; }
@@ -749,30 +748,32 @@ html[dir=rtl] .sura { padding: 0 16px 0 26px; }
 .mu-mark.sj b { font-family: "Mushaf Hafs", "Amiri Quran", serif; color: #a8251d; }
 .mu-ribbon { animation: muin .35s ease; }
 @keyframes muin { from { opacity: 0; } to { opacity: 1; } }
-/* the player bar: a slip of paper over the foot of the page, below the last line */
+/* the player bar over the foot of the page, shaped like the plates and in the cover's deep red (mushaf.js draws it) */
 .mu-bar {
-  position: absolute; z-index: 5; display: flex; align-items: center; padding: 0 .55em; border-radius: 3em; background: #fffaf0; border: 2px solid #a8251d;
-  box-shadow: 0 .2em .9em rgba(123,26,20,.24); color: #3a120e; transition: opacity .3s ease, transform .3s ease; will-change: transform, opacity;
+  position: absolute; z-index: 5; display: flex; align-items: center; padding: 0 2.3em; color: #fdf3e6;
+  transition: opacity .3s ease, transform .3s ease; will-change: transform, opacity;
 }
+.mu-bar > img { position: absolute; top: 0; left: 0; width: 100%; height: 100%; }
+.mu-bar > div { position: relative; }
 .mu-bar.off { opacity: 0; transform: translateY(60%); pointer-events: none; }
-.mu-btn { flex: none; width: 1.95em; height: 1.95em; border-radius: 50%; color: #a8251d; display: flex; align-items: center; justify-content: center; }
+.mu-btn { flex: none; width: 1.95em; height: 1.95em; border-radius: 50%; color: #fdf3e6; display: flex; align-items: center; justify-content: center; }
 .mu-btn svg { width: 1.15em; height: 1.15em; }
-.mu-btn.play { background: #a8251d; color: #fffaf0; margin: 0 .1em; }
+.mu-btn.play { background: #fdf3e6; color: #8a1a13; margin: 0 .1em; }
 .mu.loading .mu-btn.play { animation: mupulse 1s ease-in-out infinite; }
 @keyframes mupulse { 50% { opacity: .45; } }
 html[dir=rtl] .mu-btn.pv svg, html[dir=rtl] .mu-btn.nx svg { transform: scaleX(-1); }
 .mu-btn.fo { display: none; }
-.mu.free .mu-btn.fo { display: flex; background: #fbe3de; }
+.mu.free .mu-btn.fo { display: flex; background: rgba(253,243,230,.2); }
 .mu-bar .meta { flex: 0 1 auto; min-width: 0; margin: 0 .7em; }
 .mu-bar .wh { font-size: .95em; line-height: 1.3; font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.mu-bar .who { font-size: .74em; line-height: 1.35; color: #8a4a42; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.mu-bar .pr { flex: 1 1 3em; min-width: 3em; height: .28em; border-radius: .2em; background: rgba(168,37,29,.18); overflow: hidden; margin: 0 .5em; }
-.mu-bar .pr i { display: block; width: 100%; height: 100%; border-radius: .2em; background: #a8251d; transform: scaleX(0); transform-origin: left center; will-change: transform; }
+.mu-bar .who { font-size: .74em; line-height: 1.35; color: #d6c28f; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.mu-bar .pr { flex: 1 1 3em; min-width: 3em; height: .28em; border-radius: .2em; background: rgba(246,227,176,.22); overflow: hidden; margin: 0 .5em; }
+.mu-bar .pr i { display: block; width: 100%; height: 100%; border-radius: .2em; background: #f0b9b1; transform: scaleX(0); transform-origin: left center; will-change: transform; }
 .mu-bar[dir=rtl] .pr i { transform-origin: right center; }
-.mu-bar .tm { flex: none; font-size: .78em; color: #8a4a42; direction: ltr; margin: 0 .5em; white-space: nowrap; }
+.mu-bar .tm { flex: none; font-size: .78em; color: #d6c28f; direction: ltr; margin: 0 .5em; white-space: nowrap; }
 .mu-bar .ks { flex: none; display: flex; }
-.mu-bar .k { display: flex; align-items: center; font-size: .72em; margin: 0 .7em; white-space: nowrap; }
-.mu-bar .k b { font-weight: 700; color: #a8251d; background: #fbe3de; border-radius: .4em; padding: .18em .5em; margin: 0 .45em; }
+.mu-bar .k { display: flex; align-items: center; font-size: .72em; margin: 0 .7em; white-space: nowrap; color: #e6d3c8; }
+.mu-bar .k b { font-weight: 700; color: #f6e3b0; background: rgba(246,227,176,.16); border-radius: .4em; padding: .18em .5em; margin: 0 .45em; }
 /* waiting for a page, or a page that could not be had */
 .mu-wait { position: absolute; top: 0; bottom: 0; display: none; z-index: 4; }
 .mu-wait.on { display: block; }
