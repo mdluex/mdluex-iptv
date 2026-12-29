@@ -142,6 +142,7 @@ var Player = (function () {
        playback, and kept on the device (the next time it plays at once). */
     open: function (url, startMs, opts, plain) {
       var self = this, my = ++AV.tok;
+      AV.aspect = ''; AV.len = 0;
       if (plain || mkvInfo[url] || !/\.mkv(\?|$)/i.test(url) || (opts && opts.live)) { self.openNow(url, startMs, opts, plain); return; }
       var key = 'mkv:' + mkvKey(url);
       emit('buffering', true);
@@ -156,11 +157,11 @@ var Player = (function () {
       }, function () { go(); });
     },
     tok: 0,
-    openNow: function (url, startMs, opts, plain) {
-      AV.url = url; AV.opts = opts;
+    openNow: function (url, startMs, opts, plain, paused) {
+      AV.url = url; AV.opts = opts; AV.plain = !!plain;
       var wasSeeking = AV.seeking && AV.seekTok;
       AV.seeking = false; AV.seekNext = null; clearTimeout(AV.seekT);
-      AV.now = startMs || 0; AV.len = 0; AV.lenAt = 0; AV.buf = false; AV.isPaused = false;
+      AV.now = startMs || 0; AV.lenAt = 0; AV.isPaused = !!paused; AV.hold = false; AV.check = 0;
       var av = webapis.avplay, self = this;
       opts = opts || {};
       /* Closing the TV's player while it is still opening a stream blocks the whole app until the server answers
@@ -168,7 +169,7 @@ var Player = (function () {
          only marked as no longer wanted: it is closed when the TV reports it opened or failed (or after 10 s at
          the latest), and what was asked for meanwhile starts then. */
       if (AV.prep || wasSeeking) avLetGo(wasSeeking);
-      if (AV.closing) { AV.queued = function () { self.openNow(url, AV.seekNext != null ? AV.seekNext : startMs, opts, plain); }; emit('buffering', true); return; }
+      if (AV.closing) { AV.queued = function () { self.openNow(url, AV.seekNext != null ? AV.seekNext : startMs, opts, plain, AV.isPaused); }; emit('buffering', true); return; }
       // 4K mode: movies and episodes, and live channels named 4K/UHD (some ordinary live streams refuse it)
       var want4k = !plain && uhdPanel() && (!opts.live || /\b(4k|uhd|2160p?)\b/i.test(opts.title || ''));
       try { av.stop(); } catch (e) {} try { av.close(); } catch (e) {}
@@ -179,16 +180,20 @@ var Player = (function () {
       try {
         av.open(url);
         av.setDisplayRect(0, 0, 1920, 1080);
-        av.setDisplayMethod('PLAYER_DISPLAY_MODE_LETTER_BOX');
+        av.setDisplayMethod(AV.aspect || 'PLAYER_DISPLAY_MODE_LETTER_BOX');
         if (want4k) { try { av.setStreamingProperty('SET_MODE_4K', 'TRUE'); } catch (e) {} }
         // adaptive (HLS) streams: start at the best quality instead of the lowest; it still steps down on a slow line
         if (/\.m3u8(\?|$)/i.test(url)) { try { av.setStreamingProperty('ADAPTIVE_INFO', 'STARTBITRATE=HIGHEST'); } catch (e) {} }
         av.setListener({
-          onbufferingstart: function () { AV.buf = true; emit('buffering', true); },
+          onbufferingstart: function () { emit('buffering', true); },
           onbufferingprogress: function () {},
-          onbufferingcomplete: function () { AV.buf = false; if (!AV.seeking) emit('buffering', false); },
+          onbufferingcomplete: function () { if (!AV.busy()) emit('buffering', false); },
           oncurrentplaytime: function (t) {
             if (AV.busy()) return;                 // (a last report from before the jump)
+            // (a TV that did not take the starting place given before the opening: it is asked the other way)
+            var goal = AV.check; AV.check = 0;
+            if (goal && Math.abs(t - goal) > 30000) { AV.late = true; try { av.seekTo(goal, function () {}, function () {}); } catch (e) {} return; }
+            if (AV.hold) { AV.hold = false; try { av.pause(); } catch (e) {} }     // it was paused before the jump: the new picture, still
             AV.now = t; AV.ticks++; emit('time', t);
           },
           onstreamcompleted: function () { emit('end'); },
@@ -201,6 +206,9 @@ var Player = (function () {
         // a server that sends barely faster than the video plays that meant a pause every few seconds (measured: 45
         // pauses in 90 s); the TV's own default gave 2
         emit('buffering', true);
+        // where to begin is said before the opening (see seek); a TV that refuses it there is asked afterwards
+        var placed = false;
+        if (startMs > 0 && !AV.late) { try { av.seekTo(startMs); placed = true; } catch (e) {} }
         var prep = AV.prep = {};
         // a server that takes the connection and then sends nothing: the TV's player waits for ever and reports
         // nothing. After 25 s it counts as a failure (the caller then tries again, or the other format).
@@ -213,15 +221,21 @@ var Player = (function () {
         av.prepareAsync(function () {
           if (AV.prep === prep) { AV.prep = null; clearTimeout(AV.prepT); }
           if (prep.dead) { avClosed(); return; }
-          // (a jump asked for while it was opening: it starts there)
-          var myTok = AV.tok, from = AV.seekNext != null ? AV.seekNext : startMs || 0, gone = false;
+          // another jump was asked for while it was opening
+          var myTok = AV.tok, from = startMs || 0, gone = false;
+          if (AV.seekNext != null && Math.abs(AV.seekNext - from) > 700) {
+            var next = AV.seekNext, still = AV.isPaused;
+            setTimeout(function () { if (myTok === AV.tok && !AV.busy()) self.openNow(url, AV.seekNext != null ? AV.seekNext : next, opts, plain, still); }, 0);
+            return;
+          }
           AV.seekNext = null; AV.now = from;
           var go = function () {
             if (AV.closing === myTok) { setTimeout(avClosed, 0); return; }     // left while it went to the resume point
             if (gone || myTok !== AV.tok) return;
             gone = true; clearTimeout(AV.seekT); AV.seeking = false;
             emit('buffering', false);
-            try { av.play(); if (AV.isPaused) av.pause(); } catch (e) { emit('error', T('Could not start: {0}', e.message)); }
+            AV.hold = AV.isPaused; AV.check = placed ? from : 0;
+            try { av.play(); } catch (e) { emit('error', T('Could not start: {0}', e.message)); }
             emit('ready');
             var ticks = AV.ticks;
             clearTimeout(AV.stallT);
@@ -230,7 +244,7 @@ var Player = (function () {
             }, 15000);
             if (AV.seekNext != null) setTimeout(function () { if (myTok === AV.tok && AV.seekNext != null) AV.seek(AV.seekNext); }, 400);
           };
-          if (from > 0) {
+          if (from > 0 && !placed) {
             AV.seeking = true; AV.seekTok = myTok;
             clearTimeout(AV.seekT); AV.seekT = setTimeout(go, 12000);          // no answer at all: play from where it is
             var land = function () { setTimeout(go, 0); };
@@ -240,72 +254,28 @@ var Player = (function () {
           if (AV.prep === prep) { AV.prep = null; clearTimeout(AV.prepT); }
           if (prep.dead) { avClosed(); return; }
           // refused in 4K mode: open it once more the ordinary way before showing an error
-          if (want4k) { self.openNow(url, startMs, opts, true); return; }
+          if (want4k) { self.openNow(url, AV.seekNext != null ? AV.seekNext : startMs, opts, true, AV.isPaused); return; }
           emit('buffering', false); emit('error', T('Could not open the stream ({0})', e));
         });
       } catch (e) { emit('error', T('Could not open the stream ({0})', e.message)); }
     },
-    paused: function () { if (AV.busy()) return AV.isPaused; try { return webapis.avplay.getState() === 'PAUSED'; } catch (e) { return false; } },
-    play: function () { AV.isPaused = false; if (AV.busy()) return; try { webapis.avplay.play(); } catch (e) {} },
+    paused: function () { if (AV.busy() || AV.hold) return AV.isPaused; try { return webapis.avplay.getState() === 'PAUSED'; } catch (e) { return false; } },
+    play: function () { AV.isPaused = AV.hold = false; if (AV.busy()) return; try { webapis.avplay.play(); } catch (e) {} },
     pause: function () { AV.isPaused = true; if (AV.busy()) return; try { webapis.avplay.pause(); } catch (e) {} },
-    /* A seek on the TV's player can freeze the picture for good (mostly a step back: the server has to send an
-       earlier part again, and with some files the player never restarts). So: one seek at a time (a second one
-       asked meanwhile is done after it, never dropped), the loading ring while it works, and a watch on the result:
-       when the seek fails, never answers, or the time does not move afterwards, the video is opened again at that
-       moment, which always lands exactly.
-       And while it works the player is asked nothing at all: its functions answer only when the server has, and until
-       then the whole app stood still (a jump to near the start, then a step back). Time, length and pause are the
-       app's own notes meanwhile. The next seek does not start from inside the answer to the last one either: the
-       player gets a moment, and has loaded, first. */
+    /* A jump. The TV's own function for it (seekTo while playing) stops the whole app until the server has answered:
+       measured on a 2021 TV, 0.15 s with a quick server, 2.1 s with one that takes 2 s, and as long as it hangs with
+       one that hangs. The same function BEFORE the video is opened answers at once, and the opening itself does not
+       hold the app up. So every jump opens the video again at that moment; it also lands exactly, and cannot leave
+       the picture frozen. A jump asked for while one is under way is done after it (only the last one counts). */
     seek: function (ms) {
       ms = Math.max(0, Math.floor(ms));
       AV.now = ms;
-      if (AV.seeking || AV.prep || AV.closing) { AV.seekNext = ms; return; }   // (still opening: it starts there)
-      var av = webapis.avplay, my = AV.tok, done = false;
-      AV.isPaused = AV.paused();
-      AV.seeking = true; AV.seekTok = my; AV.seekNext = null; AV.buf = false;
-      clearTimeout(AV.seekT); clearTimeout(AV.stallT);
+      if (AV.busy()) { AV.seekNext = ms; return; }
+      var paused = AV.paused();
       emit('buffering', true);
-      function reopen() {
-        if (my !== AV.tok) return;
-        AV.seeking = false;
-        var to = AV.seekNext != null ? AV.seekNext : ms; AV.seekNext = null;
-        AV.openNow(AV.url, to, AV.opts || {}, false);
-      }
-      function settled() {
-        if (my !== AV.tok) return;
-        AV.seeking = false;
-        var n = AV.seekNext; AV.seekNext = null;
-        if (n != null && Math.abs(n - ms) > 700) { AV.seek(n); return; }
-        emit('buffering', AV.buf);
-        if (AV.isPaused) { try { av.pause(); } catch (e) {} return; }
-        try { if (av.getState() === 'PAUSED') av.play(); } catch (e) {}
-        // it says it is playing: the time must move within a few seconds
-        var ticks = AV.ticks;
-        AV.seekT = setTimeout(function () {
-          if (my !== AV.tok || AV.seeking || AV.isPaused || AV.ticks !== ticks) return;
-          reopen();
-        }, 9000);
-      }
-      function finish(ok) {
-        if (AV.closing === my) { setTimeout(avClosed, 0); return; }     // left meanwhile: now it can be closed without a wait
-        if (done || my !== AV.tok) return;
-        done = true; clearTimeout(AV.seekT);
-        if (!ok) { setTimeout(reopen, 0); return; }
-        var t0 = Date.now();
-        (function wait() {
-          AV.seekT = setTimeout(function () {
-            if (my !== AV.tok) return;
-            if (AV.buf && Date.now() - t0 < 2500) { wait(); return; }
-            settled();
-          }, AV.buf ? 150 : 300);
-        })();
-      }
-      try { av.seekTo(ms, function () { finish(true); }, function () { finish(false); }); }
-      catch (e) { finish(false); return; }
-      if (!done) AV.seekT = setTimeout(function () { finish(false); }, 12000);   // no answer at all
+      AV.openNow(AV.url, ms, AV.opts || {}, AV.plain, paused);
     },
-    now: 0, len: 0, lenAt: 0, ticks: 0, buf: false, isPaused: false,
+    now: 0, len: 0, lenAt: 0, ticks: 0, isPaused: false, hold: false, plain: false, aspect: '', check: 0,
     busy: function () { return !!(AV.seeking || AV.prep || AV.closing); },
     time: function () { return AV.now; },
     duration: function () {
@@ -373,6 +343,7 @@ var Player = (function () {
     },
     setAspect: function (mode) {
       var m = { fit: 'PLAYER_DISPLAY_MODE_LETTER_BOX', fill: 'PLAYER_DISPLAY_MODE_FULL_SCREEN', auto: 'PLAYER_DISPLAY_MODE_AUTO_ASPECT_RATIO' }[mode];
+      AV.aspect = m;
       try { webapis.avplay.setDisplayMethod(m); } catch (e) {}
     }
   };
